@@ -22,6 +22,43 @@ pub struct Strategy {
     pub script: String,
 }
 
+/// A previously verified universal lemma that can be inlined into a proof.
+#[derive(Clone, Debug)]
+pub struct Lemma {
+    pub id: String,
+    pub statement: String,
+    pub script: String,
+}
+
+impl Lemma {
+    /// Left-hand side of the outermost equation, with the binder stripped.
+    pub fn lhs(&self) -> Option<String> {
+        let left = self.statement.split(" = ").next()?;
+        let lhs = left.rsplit(", ").next()?.trim();
+        if lhs.is_empty() {
+            None
+        } else {
+            Some(lhs.to_string())
+        }
+    }
+}
+
+/// Coarse goal shape used to prune strategies that cannot apply.
+pub fn goal_shape(statement: &str) -> &'static str {
+    let universal = statement.contains('∀');
+    let existential = statement.contains('∃');
+    let nonlinear = statement.contains('*') || statement.contains('^');
+    if existential {
+        "existential"
+    } else if universal && nonlinear {
+        "universal_nonlinear"
+    } else if universal {
+        "universal_linear"
+    } else {
+        "closed"
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct ProofAttempt {
     pub strategy: String,
@@ -56,6 +93,10 @@ pub struct ProofSearch {
     pub winner: Option<usize>,
     pub total_ms: u128,
     pub minimized_script: Option<String>,
+    /// Lemma nodes inlined by the winning strategy (kernel re-checked).
+    pub used_lemmas: Vec<String>,
+    /// Coarse shape used to prune the portfolio.
+    pub goal_shape: &'static str,
 }
 
 impl ProofSearch {
@@ -81,6 +122,11 @@ impl ProofSearch {
                     .map(Json::str)
                     .unwrap_or(Json::Null),
             )
+            .with(
+                "used_lemmas",
+                Json::arr(self.used_lemmas.iter().map(Json::str)),
+            )
+            .with("goal_shape", Json::str(self.goal_shape))
     }
 }
 
@@ -177,6 +223,16 @@ pub fn strategies_for(statement: &str, hints: &[String]) -> Vec<Strategy> {
         });
     }
 
+    // Shape-based pruning: tactics that cannot apply are not attempted, which
+    // saves a kernel invocation each and keeps JANUS statistics meaningful.
+    match goal_shape(statement) {
+        "closed" => all.retain(|st| matches!(st.name, "decide" | "rfl" | "simp")),
+        "existential" => all.retain(|st| {
+            st.name.starts_with("exists_witness") || matches!(st.name, "decide" | "simp" | "rfl")
+        }),
+        _ => all.retain(|st| !matches!(st.name, "decide" | "rfl")),
+    }
+
     // Stable sort: hinted strategies first (in hint order), then the rest.
     let mut ordered = Vec::new();
     for hint in hints {
@@ -199,17 +255,49 @@ pub fn strategies_for_with_prior(
     statement: &str,
     hints: &[String],
     prior: &BTreeMap<String, StrategyStat>,
+    lemmas: &[Lemma],
 ) -> Vec<Strategy> {
-    let ordered = strategies_for(statement, hints);
+    let mut ordered = strategies_for(statement, hints);
+    // Lemma-aware assembly: inline applicable verified universal lemmas as a
+    // local `have` and rewrite with it. The inlined proof is recompiled as part
+    // of the candidate, so this adds no trust surface.
+    let v = first_binder(statement);
+    for lemma in lemmas {
+        let Some(lhs) = lemma.lhs() else { continue };
+        if lemma.statement == statement || !statement.contains(&lhs) {
+            continue;
+        }
+        let indented = lemma
+            .script
+            .lines()
+            .map(|l| format!("  {l}"))
+            .collect::<Vec<_>>()
+            .join(
+                "
+",
+            );
+        let script = format!(
+            "intro {v}
+-- athanor-lemma:{}
+have h_lemma : {} := by
+{}
+simp only [h_lemma] at *
+try omega",
+            lemma.id, lemma.statement, indented
+        );
+        ordered.push(Strategy {
+            name: "lemma_injection",
+            script,
+        });
+    }
+    // Build the hinted prefix in *hint order* (including lemma strategies).
     let mut head = Vec::new();
-    let mut rest = Vec::new();
-    for strategy in ordered {
-        if hints.iter().any(|h| h == strategy.name) {
-            head.push(strategy);
-        } else {
-            rest.push(strategy);
+    for hint in hints {
+        if let Some(pos) = ordered.iter().position(|s| s.name == hint.as_str()) {
+            head.push(ordered.remove(pos));
         }
     }
+    let mut rest = ordered;
     rest.sort_by(|a, b| {
         let sa = prior.get(a.name);
         let sb = prior.get(b.name);
@@ -241,6 +329,7 @@ pub fn search_statement(
         hints,
         max_attempts,
         &BTreeMap::new(),
+        &[],
     )
 }
 
@@ -252,13 +341,22 @@ pub fn search_statement_with_prior(
     hints: &[String],
     max_attempts: usize,
     prior: &BTreeMap<String, StrategyStat>,
+    lemmas: &[Lemma],
 ) -> ProofSearch {
     let started = Instant::now();
-    let strategies = strategies_for_with_prior(statement, hints, prior);
+    let shape = goal_shape(statement);
+    let strategies = strategies_for_with_prior(statement, hints, prior, lemmas);
     let mut attempts = Vec::new();
     let mut winner = None;
+    let mut used_lemmas: Vec<String> = Vec::new();
     for (i, strategy) in strategies.into_iter().take(max_attempts).enumerate() {
         let name = format!("athanor_probe_{}_{}", sanitize(id), i);
+        let used_lemma = strategy
+            .script
+            .split("-- athanor-lemma:")
+            .nth(1)
+            .and_then(|rest| rest.split_whitespace().next())
+            .map(|s| s.to_string());
         let req = ProofRequest {
             theorem_name: name,
             statement: statement.to_string(),
@@ -290,6 +388,7 @@ pub fn search_statement_with_prior(
         });
         if report.accepted {
             winner = Some(attempts.len() - 1);
+            used_lemmas.extend(used_lemma);
             break;
         }
     }
@@ -307,6 +406,8 @@ pub fn search_statement_with_prior(
         winner,
         total_ms: started.elapsed().as_millis(),
         minimized_script,
+        used_lemmas,
+        goal_shape: shape,
     }
 }
 
@@ -365,7 +466,9 @@ mod tests {
     fn hints_come_first_and_are_unique() {
         let s = strategies_for("∀ n : Nat, n = n", &["omega".into(), "decide".into()]);
         assert_eq!(s[0].name, "omega");
-        assert_eq!(s[1].name, "decide");
+        // `decide` cannot prove a universal Nat statement, so shape pruning
+        // removes it even when a generator hints it.
+        assert!(!s.iter().any(|x| x.name == "decide"));
         let names: Vec<_> = s.iter().map(|x| x.name).collect();
         let mut dedup = names.clone();
         dedup.dedup();
@@ -392,7 +495,7 @@ mod tests {
                 failure_kinds: BTreeMap::new(),
             },
         );
-        let ordered = strategies_for_with_prior("∀ n : Nat, n = n", &[], &prior);
+        let ordered = strategies_for_with_prior("∀ n : Nat, n = n", &[], &prior, &[]);
         let simp_pos = ordered.iter().position(|s| s.name == "simp").unwrap();
         let induction_pos = ordered
             .iter()
@@ -412,8 +515,39 @@ mod tests {
             "∀ n : Nat, n = n",
             &["induction_simp_omega".to_string()],
             &prior,
+            &[],
         );
         assert_eq!(ordered[0].name, "induction_simp_omega");
+    }
+
+    #[test]
+    fn shape_pruning_drops_decide_for_universals() {
+        let ordered = strategies_for("∀ n : Nat, n + 0 = n", &[]);
+        assert!(!ordered.iter().any(|s| s.name == "decide"));
+        assert!(ordered.iter().any(|s| s.name == "omega"));
+        let closed = strategies_for("1 + 1 = 2", &[]);
+        assert!(closed.iter().any(|s| s.name == "decide"));
+        assert!(!closed.iter().any(|s| s.name == "omega"));
+    }
+
+    #[test]
+    fn lemma_injection_is_added_and_hinted_first() {
+        let lemma = Lemma {
+            id: "conj:l".into(),
+            statement: "∀ n : Nat, (n + 1) * (n + 1) = n * n + 2 * n + 1".into(),
+            script: "intro n
+simp only [Nat.mul_add, Nat.add_mul] at *
+omega"
+                .into(),
+        };
+        let ordered = strategies_for_with_prior(
+            "∀ n : Nat, (n + 1) * (n + 1) + 1 = n * n + 2 * n + 2",
+            &["lemma_injection".to_string()],
+            &BTreeMap::new(),
+            &[lemma],
+        );
+        assert_eq!(ordered[0].name, "lemma_injection");
+        assert!(ordered[0].script.contains("-- athanor-lemma:conj:l"));
     }
 
     #[test]

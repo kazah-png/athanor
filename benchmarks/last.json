@@ -1,30 +1,21 @@
 {
-  "generated_at": "2026-12-09T04:19:20Z",
+  "generated_at": "2026-12-09T04:42:47Z",
   "janus": {
     "recommended_order": [
       "omega",
       "induction_simp_omega",
       "simp_omega",
       "induction_simp_all_omega",
-      "decide"
+      "ring_norm_omega"
     ],
     "searches": 8,
     "strategy_stats": {
-      "decide": {
-        "attempts": 3,
-        "failure_kinds": {
-          "kernel_rejected": 3
-        },
-        "mean_ms": 2441,
-        "success_rate_permille": 0,
-        "successes": 0
-      },
       "induction_simp_all_omega": {
         "attempts": 3,
         "failure_kinds": {
           "kernel_rejected": 3
         },
-        "mean_ms": 2388,
+        "mean_ms": 2323,
         "success_rate_permille": 0,
         "successes": 0
       },
@@ -33,7 +24,7 @@
         "failure_kinds": {
           "kernel_rejected": 3
         },
-        "mean_ms": 2282,
+        "mean_ms": 2287,
         "success_rate_permille": 400,
         "successes": 2
       },
@@ -42,16 +33,25 @@
         "failure_kinds": {
           "kernel_rejected": 3
         },
-        "mean_ms": 2192,
+        "mean_ms": 2221,
         "success_rate_permille": 400,
         "successes": 2
+      },
+      "ring_norm_omega": {
+        "attempts": 3,
+        "failure_kinds": {
+          "kernel_rejected": 3
+        },
+        "mean_ms": 2345,
+        "success_rate_permille": 0,
+        "successes": 0
       },
       "simp_omega": {
         "attempts": 4,
         "failure_kinds": {
           "kernel_rejected": 3
         },
-        "mean_ms": 2379,
+        "mean_ms": 2284,
         "success_rate_permille": 250,
         "successes": 1
       }
@@ -63,7 +63,7 @@
     "formalized": 8,
     "problems": 8,
     "refuted": 2,
-    "total_ms": 180409,
+    "total_ms": 175171,
     "verified": 5
   },
   "policy_source": "lean-cli",
@@ -72,7 +72,7 @@
       "certificate_accepted": false,
       "counterexample_found": false,
       "detail": "kernel accepted `omega`",
-      "duration_ms": 12290,
+      "duration_ms": 11616,
       "expectation": "provable",
       "formalized": true,
       "id": "b-even",
@@ -85,7 +85,7 @@
       "certificate_accepted": false,
       "counterexample_found": false,
       "detail": "kernel accepted `simp_omega`",
-      "duration_ms": 18843,
+      "duration_ms": 18161,
       "expectation": "provable",
       "formalized": true,
       "id": "b-square-expansion",
@@ -98,7 +98,7 @@
       "certificate_accepted": false,
       "counterexample_found": false,
       "detail": "kernel accepted `induction_simp_omega`",
-      "duration_ms": 28418,
+      "duration_ms": 28097,
       "expectation": "provable",
       "formalized": true,
       "id": "b-sum-odds",
@@ -111,7 +111,7 @@
       "certificate_accepted": false,
       "counterexample_found": false,
       "detail": "kernel accepted `omega`",
-      "duration_ms": 8787,
+      "duration_ms": 10925,
       "expectation": "provable",
       "formalized": true,
       "id": "b-comm-add",
@@ -124,7 +124,7 @@
       "certificate_accepted": true,
       "counterexample_found": true,
       "detail": "witness [40]; certificate accepted",
-      "duration_ms": 26487,
+      "duration_ms": 26333,
       "expectation": "refutable",
       "formalized": true,
       "id": "b-euler-prime",
@@ -137,7 +137,7 @@
       "certificate_accepted": true,
       "counterexample_found": true,
       "detail": "witness [1]; certificate accepted",
-      "duration_ms": 27473,
+      "duration_ms": 28095,
       "expectation": "refutable",
       "formalized": true,
       "id": "b-false-square",
@@ -150,7 +150,7 @@
       "certificate_accepted": false,
       "counterexample_found": false,
       "detail": "no proof in 5 attempts; no counterexample in window 300",
-      "duration_ms": 25723,
+      "duration_ms": 22844,
       "expectation": "either",
       "formalized": true,
       "id": "b-div-six",
@@ -163,7 +163,7 @@
       "certificate_accepted": false,
       "counterexample_found": false,
       "detail": "kernel accepted `induction_simp_omega`",
-      "duration_ms": 32385,
+      "duration_ms": 29097,
       "expectation": "either",
       "formalized": true,
       "id": "b-square-dominates",

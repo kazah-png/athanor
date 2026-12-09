@@ -50,15 +50,17 @@ Status legend: **DONE** (this build), **PARTIAL**, **PLANNED**, **BLOCKED**
   (hints first, then empirical success/cost); strategy *synthesis* remains
   PLANNED.
 
-## M5 — Lemma synthesis — PARTIAL
+## M5 — Lemma synthesis — PARTIAL (assembly implemented)
 - Objective: discover and prove intermediate lemmas later proofs can use.
 - Foundations: algebraic identities, proof-need analysis.
 - Engineering: lemma candidates as first-class nodes with support edges.
 - Verification obligations: each lemma kernel-checked independently.
 - Evaluation: reduction in attempts/script length given a lemma.
 - Failure: lemmas inserted without re-verification.
-- Current state: candidates are verified and recorded; automatic proof
-  restructuring PLANNED.
+- Current state: verified lemmas are inlined as local `have`s, recompiled with
+  the candidate, and recorded as `depends_on` edges; a new corollary is proved
+  in one attempt this way. Lemma *selection* is a heuristic over rendered
+  left-hand sides; general proof restructuring remains PLANNED.
 
 ## M6 — Scientific computational experimentation — DONE (four experiments)
 - Objective: reproducible exact-arithmetic experiments with environment

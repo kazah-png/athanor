@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.3.0] — 2026-12-09
+
+### Lemma-aware proof assembly (M5)
+- ARCHIMEDES can inline a previously verified universal lemma as a local
+  `have`, rewrite with it and discharge the goal; the inlined proof is
+  recompiled inside the candidate, so the trust boundary is unchanged.
+- Winning lemma strategies record `used_lemmas`; the pipeline adds a
+  `depends_on` edge to the lemma node.
+- New candidate `conj:square-expansion-corollary` is proved in one attempt by
+  the verified binomial-square lemma.
+- Added a coarse goal-shape classifier (`closed`, `existential`,
+  `universal_linear`, `universal_nonlinear`) that prunes inapplicable tactics
+  before the kernel is invoked.
+
+### Fixed
+- Hint order is now honoured exactly (previous implementation grouped hinted
+  strategies by vector position, not by hint order).
+
 ## [0.2.0] — 2026-12-09
 
 ### Adaptive proof search (M4/M10)

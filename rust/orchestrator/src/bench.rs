@@ -221,8 +221,15 @@ pub fn run(verifier: &Verifier, out_dir: &Path) -> Result<Json, Box<dyn std::err
         }
 
         let hints: Vec<String> = p.hints.iter().map(|h| h.to_string()).collect();
-        let proof =
-            archimedes::search_statement_with_prior(verifier, p.id, p.statement, &hints, 5, &prior);
+        let proof = archimedes::search_statement_with_prior(
+            verifier,
+            p.id,
+            p.statement,
+            &hints,
+            5,
+            &prior,
+            &[],
+        );
         let proof_verified = proof.verified;
         let attempts = proof.attempts.len();
         let outcome = if proof_verified {

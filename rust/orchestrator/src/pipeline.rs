@@ -316,6 +316,7 @@ fn process_conjecture(
     c: &Conjecture,
     run_dir: &Path,
     prior: &BTreeMap<String, StrategyStat>,
+    lemmas: &[archimedes::Lemma],
 ) -> Result<(ConjectureResult, Option<archimedes::ProofSearch>), StoreError> {
     if store.node(&c.id).is_some() {
         return Ok((
@@ -577,6 +578,7 @@ fn process_conjecture(
                 &c.proof_hints,
                 6,
                 prior,
+                lemmas,
             );
             store
                 .node_mut(&c.id)
@@ -644,6 +646,11 @@ fn process_conjecture(
                     ),
                     "athanor.archimedes",
                 )?;
+                for lemma_id in &proof.used_lemmas {
+                    store.add_edge(Edge::new(&c.id, lemma_id, Relation::DependsOn).with_note(
+                        "lemma inlined as a local `have` and re-verified in this proof",
+                    ))?;
+                }
                 // Independent rediscovery: if the same formal statement is
                 // already established in the graph, record the equivalence.
                 let twin = store
@@ -782,8 +789,10 @@ pub fn run(config: &PipelineConfig) -> Result<RunSummary, Box<dyn std::error::Er
     // PROMETHEUS → ERIS → ARCHIMEDES → kernel, for every candidate.
     let mut results = Vec::new();
     let mut searches = Vec::new();
+    let mut lemmas: Vec<archimedes::Lemma> = Vec::new();
     for conj in conjecture::generate_all() {
-        let (result, search) = process_conjecture(&mut store, &verifier, &conj, &run_dir, &prior)?;
+        let (result, search) =
+            process_conjecture(&mut store, &verifier, &conj, &run_dir, &prior, &lemmas)?;
         let path = run_dir
             .join("conjectures")
             .join(format!("{}.json", sanitize(&conj.id)));
@@ -796,6 +805,20 @@ pub fn run(config: &PipelineConfig) -> Result<RunSummary, Box<dyn std::error::Er
                 .to_pretty(),
         )?;
         if let Some(s) = search {
+            if result.outcome == Outcome::Verified {
+                let script = s.minimized_script.clone().or_else(|| {
+                    s.winner
+                        .and_then(|i| s.attempts.get(i))
+                        .map(|a| a.script.clone())
+                });
+                if let Some(script) = script {
+                    lemmas.push(archimedes::Lemma {
+                        id: conj.id.clone(),
+                        statement: conj.lean_statement.clone(),
+                        script,
+                    });
+                }
+            }
             searches.push(s);
         }
         results.push(result);

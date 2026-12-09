@@ -31,6 +31,7 @@ Real output of `athanor demo` (Lean 4.36.0, 2026-12-09):
 | (n+1)² = n² + 2n + 1 | `formally_verified` | `simp_omega` strategy, kernel-accepted |
 | 2·n = n + n | `formally_verified` | `omega`, kernel-accepted |
 | n ≤ n² + 1 | `formally_verified` | structural induction, kernel-accepted |
+| (n+1)² + 1 = n²+2n+2 | `formally_verified` | proved in one attempt by inlining the verified square lemma |
 | n² + n + 41 is prime for all n | `refuted` | witness n = 40; kernel-checked `evalB … = some false` certificate |
 | 6 ∣ n³ − n | `inconclusive` | no proof in 6 bounded attempts; no counterexample in 0..=200 |
 
@@ -133,9 +134,9 @@ docs/                       architecture, epistemics, roadmap, engineering repor
 | `evalB_correct` (evaluator soundness) | IMPLEMENTED, COMPILED, FORMALLY VERIFIED |
 | Knowledge graph: persistence, revisions, queries, integrity | IMPLEMENTED, TESTED |
 | Transition-table parity Lean ↔ Rust | IMPLEMENTED, TESTED |
-| PROMETHEUS: 6 deterministic generators | IMPLEMENTED, TESTED |
+| PROMETHEUS: 7 deterministic generators | IMPLEMENTED, TESTED |
 | ERIS: exhaustive/random search, shrinking, Lean certificates | IMPLEMENTED, TESTED (kernel-accepted certificate) |
-| ARCHIMEDES: tactic portfolio, attempt records, minimisation, JANUS-ordered | IMPLEMENTED, TESTED |
+| ARCHIMEDES: portfolio, minimisation, JANUS-ordered, lemma-aware assembly | IMPLEMENTED, TESTED |
 | Lean verifier: token scan, kernel run, axiom policy | IMPLEMENTED, TESTED |
 | DAEDALUS: 4 exact experiments with seeds/environment | IMPLEMENTED, TESTED |
 | JANUS: statistics, ranking, regression detection, adaptive ordering | IMPLEMENTED, TESTED |
@@ -144,7 +145,7 @@ docs/                       architecture, epistemics, roadmap, engineering repor
 | AI provider layer | PARTIALLY IMPLEMENTED (no provider configured; deterministic fallback) |
 | Julia numerical experiments | BLOCKED (Julia not installed) |
 | Prolog relational search | BLOCKED (SWI-Prolog not installed) |
-| Learned proof search / lemma synthesis | PLANNED (fixed portfolio only) |
+| Lemma synthesis / learned search | PARTIAL (lemma-aware assembly, learned ordering; strategy synthesis PLANNED) |
 | Multi-agent research | PLANNED (single-process pipeline first) |
 
 ## Honest limitations
@@ -154,8 +155,9 @@ docs/                       architecture, epistemics, roadmap, engineering repor
   predicate and proves the executable test equivalent to it.
 * `omega` is linear; nonlinear goals require explicit normalisation strategies
   or fail (recorded as `inconclusive`).
-* The proof portfolio is bounded; its order is adaptive but its strategy set is
-  fixed. Failure is never interpreted as falsity.
+* The proof portfolio is bounded; its order is adaptive and inapplicable
+  tactics are pruned by goal shape, but its strategy set is fixed. Failure is
+  never interpreted as falsity.
 * Bounded search is bounded; the reports say so explicitly.
 * No literature review is performed, so **no novelty is claimed**.
 * The FNV-1a artifact label is a change detector, not a cryptographic digest.

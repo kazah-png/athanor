@@ -282,6 +282,8 @@ mod tests {
                 winner: Some(0),
                 total_ms: 150,
                 minimized_script: None,
+                used_lemmas: vec![],
+                goal_shape: "universal_linear",
             },
             ProofSearch {
                 attempts: vec![attempt("simp", false, 60, Some("Lean rejected"))],
@@ -289,6 +291,8 @@ mod tests {
                 winner: None,
                 total_ms: 60,
                 minimized_script: None,
+                used_lemmas: vec![],
+                goal_shape: "universal_linear",
             },
         ];
         let stats = collect(&searches);
@@ -309,6 +313,8 @@ mod tests {
             winner: Some(0),
             total_ms: 150,
             minimized_script: None,
+            used_lemmas: vec![],
+            goal_shape: "universal_linear",
         }];
         let mut stats = collect(&searches);
         let before = stats["omega"].attempts;

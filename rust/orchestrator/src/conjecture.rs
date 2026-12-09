@@ -311,6 +311,29 @@ pub fn square_expansion_candidate() -> Conjecture {
     }
 }
 
+/// Strategy G — lemma application: a corollary that should be obtained by
+/// rewriting with a previously verified lemma rather than by full expansion.
+pub fn square_expansion_corollary() -> Conjecture {
+    Conjecture {
+        id: "conj:square-expansion-corollary".into(),
+        title: "(n+1)² + 1 via the verified square lemma".into(),
+        domain: Domain::Algebra,
+        statement: "For every n, (n+1)² + 1 = n² + 2n + 2.".into(),
+        lean_statement: "∀ n : Nat, (n + 1) * (n + 1) + 1 = n * n + 2 * n + 2".into(),
+        rationale: "Lemma application: the verified binomial-square identity is used as an intermediate lemma instead of re-expanding the product.".into(),
+        generator: "lemma_application".into(),
+        body: Some(eq(
+            add(mul(add(var(0), lit(1)), add(var(0), lit(1))), lit(1)),
+            add(add(mul(var(0), var(0)), mul(lit(2), var(0))), lit(2)),
+        )),
+        vars: vec!["n".into()],
+        space: Some(SearchSpace::window(200)),
+        data_check: None,
+        proof_hints: vec!["lemma_injection".into(), "simp_omega".into()],
+        suspension: None,
+    }
+}
+
 /// Strategy E — generalization from an existing verified theorem.
 ///
 /// From the verified identity `2*Σ+n = n²`, the generator proposes the
@@ -365,6 +388,7 @@ pub fn generate_all() -> Vec<Conjecture> {
         euler_polynomial_candidate(60),
         div_six_candidate(200),
         square_expansion_candidate(),
+        square_expansion_corollary(),
         even_symmetry_candidate(),
         square_dominates_candidate(),
     ]

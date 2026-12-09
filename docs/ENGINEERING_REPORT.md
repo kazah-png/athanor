@@ -182,3 +182,19 @@ Added after the first public commit:
   nodes with recorded axiom lists.
 * **Tests:** 38 unit + 6 integration, clippy and rustfmt clean.
 
+## Q. Continuation v0.3.0 — lemma-aware assembly
+
+* ARCHIMEDES now classifies goals (`closed`, `existential`, `universal_linear`,
+  `universal_nonlinear`) and prunes inapplicable tactics before invoking the
+  kernel.
+* Verified universal lemmas are inlined as local `have`s, rewritten with
+  `simp only`, and the whole candidate is recompiled. Winning strategies record
+  `used_lemmas`, and the pipeline adds a `depends_on` edge to the lemma node.
+* New candidate `conj:square-expansion-corollary` is proved in **one attempt**
+  by inlining `conj:square-expansion` (the verified binomial-square identity);
+  the generated source shows the inlined lemma explicitly, and the graph now
+  has 27 nodes / 24 edges with integrity OK.
+* Hint ordering bug fixed: strategies are now emitted in the exact order the
+  generator requested.
+* Benchmarks remain 5 verified / 2 refuted / 1 inconclusive; total time
+  175.2 s. Tests: 40 unit + 6 integration; clippy/rustfmt clean.
