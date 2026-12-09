@@ -10,8 +10,10 @@
 //! diagnostics so that JANUS can analyse which strategies fail and why.
 
 use crate::conjecture::Conjecture;
+use crate::janus::StrategyStat;
 use crate::json::Json;
 use crate::lean::{ProofRequest, VerificationReport, Verifier};
+use std::collections::BTreeMap;
 use std::time::Instant;
 
 #[derive(Clone, Debug)]
@@ -186,6 +188,43 @@ pub fn strategies_for(statement: &str, hints: &[String]) -> Vec<Strategy> {
     ordered
 }
 
+/// Order the portfolio using persisted JANUS measurements.
+///
+/// Hints from the generator remain first (they encode domain knowledge), then
+/// strategies are ranked by empirical success rate and mean cost. Unknown
+/// strategies keep their default relative order after the known ones. Ordering
+/// can only change how quickly a verdict is reached, never the verdict itself:
+/// every candidate is still compiled by the kernel.
+pub fn strategies_for_with_prior(
+    statement: &str,
+    hints: &[String],
+    prior: &BTreeMap<String, StrategyStat>,
+) -> Vec<Strategy> {
+    let ordered = strategies_for(statement, hints);
+    let mut head = Vec::new();
+    let mut rest = Vec::new();
+    for strategy in ordered {
+        if hints.iter().any(|h| h == strategy.name) {
+            head.push(strategy);
+        } else {
+            rest.push(strategy);
+        }
+    }
+    rest.sort_by(|a, b| {
+        let sa = prior.get(a.name);
+        let sb = prior.get(b.name);
+        let rate = |s: Option<&StrategyStat>| s.map(|x| x.success_rate()).unwrap_or(-1.0);
+        let cost = |s: Option<&StrategyStat>| s.map(|x| x.mean_ms()).unwrap_or(u128::MAX / 2);
+        rate(sb)
+            .partial_cmp(&rate(sa))
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(cost(sa).cmp(&cost(sb)))
+            .then(a.name.cmp(b.name))
+    });
+    head.extend(rest);
+    head
+}
+
 /// Run the portfolio until a strategy is accepted or the attempt budget is
 /// exhausted.
 pub fn search_statement(
@@ -195,8 +234,27 @@ pub fn search_statement(
     hints: &[String],
     max_attempts: usize,
 ) -> ProofSearch {
+    search_statement_with_prior(
+        verifier,
+        id,
+        statement,
+        hints,
+        max_attempts,
+        &BTreeMap::new(),
+    )
+}
+
+/// Same as [`search_statement`], with an explicit empirical prior.
+pub fn search_statement_with_prior(
+    verifier: &Verifier,
+    id: &str,
+    statement: &str,
+    hints: &[String],
+    max_attempts: usize,
+    prior: &BTreeMap<String, StrategyStat>,
+) -> ProofSearch {
     let started = Instant::now();
-    let strategies = strategies_for(statement, hints);
+    let strategies = strategies_for_with_prior(statement, hints, prior);
     let mut attempts = Vec::new();
     let mut winner = None;
     for (i, strategy) in strategies.into_iter().take(max_attempts).enumerate() {
@@ -320,6 +378,42 @@ mod tests {
         assert!(s.iter().any(|x| x.name == "exists_witness_0"));
         let t = strategies_for("∀ n : Nat, n = n", &[]);
         assert!(!t.iter().any(|x| x.name == "exists_witness_0"));
+    }
+
+    #[test]
+    fn prior_reorders_unhinted_strategies() {
+        let mut prior = BTreeMap::new();
+        prior.insert(
+            "simp".to_string(),
+            StrategyStat {
+                attempts: 10,
+                successes: 10,
+                total_ms: 10,
+                failure_kinds: BTreeMap::new(),
+            },
+        );
+        let ordered = strategies_for_with_prior("∀ n : Nat, n = n", &[], &prior);
+        let simp_pos = ordered.iter().position(|s| s.name == "simp").unwrap();
+        let induction_pos = ordered
+            .iter()
+            .position(|s| s.name == "induction_simp_all_omega")
+            .unwrap();
+        assert!(
+            simp_pos < induction_pos,
+            "prior must promote successful strategies"
+        );
+    }
+
+    #[test]
+    fn hints_stay_ahead_of_prior() {
+        let mut prior = BTreeMap::new();
+        prior.insert("simm".to_string(), StrategyStat::default());
+        let ordered = strategies_for_with_prior(
+            "∀ n : Nat, n = n",
+            &["induction_simp_omega".to_string()],
+            &prior,
+        );
+        assert_eq!(ordered[0].name, "induction_simp_omega");
     }
 
     #[test]

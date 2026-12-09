@@ -16,11 +16,12 @@ use crate::conjecture::{self, Conjecture};
 use crate::daedalus;
 use crate::eris::{Eris, SearchOutcome};
 use crate::hermes;
-use crate::janus;
+use crate::janus::{self, StrategyStat};
 use crate::json::Json;
 use crate::lean::{Toolchain, Verifier};
 use crate::model::{Domain, Edge, Kind, Node, Relation, Status};
 use crate::store::{now_utc, Store, StoreError};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -28,6 +29,8 @@ pub struct PipelineConfig {
     pub store_dir: PathBuf,
     pub artifact_dir: PathBuf,
     pub lean_root: Option<PathBuf>,
+    /// JANUS statistics used to order the proof portfolio empirically.
+    pub strategy_stats_path: PathBuf,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -248,6 +251,35 @@ pub fn seed_foundations(store: &mut Store) -> Result<(), StoreError> {
         }
     }
 
+    ensure(
+        store,
+        Node::new(
+            "thm:div-six-below-200",
+            Kind::Theorem,
+            "6 divides n³ − n for n < 200 (finite check)",
+            "Kernel-checked exhaustive check of the universal conjecture on a finite window.",
+            "Athanor/Examples/Foundation.lean",
+            &now_utc(),
+        )
+        .with_domain(Domain::NumberTheory)
+        .with_lean("(List.range 200).all (fun n => decide (6 ∣ n ^ 3 - n)) = true")
+        .with_status(Status::FormallyVerified)
+        .with_meta("axioms", Json::arr([Json::str("propext")]))
+        .with_meta(
+            "proof_name",
+            Json::str("Athanor.Examples.div_six_below_200"),
+        )
+        .with_meta(
+            "epistemic_note",
+            Json::str("finite verification only; the universal claim remains open"),
+        ),
+        "kernel-verified finite lemma",
+    )?;
+    if let Some(node) = store.node_mut("thm:div-six-below-200") {
+        node.artifacts
+            .push("Athanor/Examples/Foundation.lean".into());
+    }
+
     let edges = [
         (
             "thm:eval-b-correct",
@@ -283,6 +315,7 @@ fn process_conjecture(
     verifier: &Verifier,
     c: &Conjecture,
     run_dir: &Path,
+    prior: &BTreeMap<String, StrategyStat>,
 ) -> Result<(ConjectureResult, Option<archimedes::ProofSearch>), StoreError> {
     if store.node(&c.id).is_some() {
         return Ok((
@@ -351,7 +384,7 @@ fn process_conjecture(
         "athanor.eris",
     )?;
 
-    let search = match (&c.body, &c.space) {
+    let mut search = match (&c.body, &c.space) {
         (Some(body), Some(space)) => Eris::exhaustive(body, space, 3_000_000),
         // Statements outside the formula language (e.g. involving `List.sum`)
         // cannot be searched instance-by-instance, but an exact-arithmetic
@@ -380,6 +413,27 @@ fn process_conjecture(
         .unwrap()
         .metadata
         .insert("search".into(), search_json);
+
+    // Second stage: deterministic random sampling. Exhaustive search is only
+    // decisive inside its window; sampling explores a wider deterministic
+    // trace without pretending to be exhaustive. Any witness found here still
+    // needs a kernel-checked certificate.
+    if matches!(search, SearchOutcome::NoCounterexample { .. }) {
+        if let (Some(body), Some(space)) = (&c.body, &c.space) {
+            if space.cardinality() >= 500 {
+                let seed = seed_from_id(&c.id);
+                let randomized = Eris::random(body, space, seed, 5_000);
+                store
+                    .node_mut(&c.id)
+                    .unwrap()
+                    .metadata
+                    .insert("search_random".into(), randomized.to_json(body));
+                if matches!(randomized, SearchOutcome::Counterexample(_)) {
+                    search = randomized;
+                }
+            }
+        }
+    }
 
     match search {
         SearchOutcome::Counterexample(ce) => {
@@ -516,7 +570,14 @@ fn process_conjecture(
                 &format!("no counterexample in window {space} ({examined} instances)"),
                 "athanor.eris",
             )?;
-            let proof = archimedes::search(verifier, c, 6);
+            let proof = archimedes::search_statement_with_prior(
+                verifier,
+                &c.id,
+                &c.lean_statement,
+                &c.proof_hints,
+                6,
+                prior,
+            );
             store
                 .node_mut(&c.id)
                 .unwrap()
@@ -654,6 +715,11 @@ fn process_conjecture(
     }
 }
 
+fn seed_from_id(id: &str) -> u64 {
+    let digest = crate::artifact_hash(id.as_bytes());
+    u64::from_str_radix(digest.trim_start_matches("fnv1a64:"), 16).unwrap_or(1) | 1
+}
+
 fn sanitize(s: &str) -> String {
     s.chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
@@ -675,6 +741,7 @@ pub fn run(config: &PipelineConfig) -> Result<RunSummary, Box<dyn std::error::Er
     fs::create_dir_all(&config.artifact_dir)?;
     let mut store = Store::open(&config.store_dir)?;
     seed_foundations(&mut store)?;
+    let mut prior = janus::load_stats(&config.strategy_stats_path);
     let toolchain = Toolchain::detect(config.lean_root.as_deref())?;
     let lean_version = toolchain.lean_version();
     let verifier = Verifier::new(toolchain, config.artifact_dir.join("verification"))?;
@@ -716,7 +783,7 @@ pub fn run(config: &PipelineConfig) -> Result<RunSummary, Box<dyn std::error::Er
     let mut results = Vec::new();
     let mut searches = Vec::new();
     for conj in conjecture::generate_all() {
-        let (result, search) = process_conjecture(&mut store, &verifier, &conj, &run_dir)?;
+        let (result, search) = process_conjecture(&mut store, &verifier, &conj, &run_dir, &prior)?;
         let path = run_dir
             .join("conjectures")
             .join(format!("{}.json", sanitize(&conj.id)));
@@ -733,10 +800,19 @@ pub fn run(config: &PipelineConfig) -> Result<RunSummary, Box<dyn std::error::Er
         }
         results.push(result);
     }
+    if store.node("conj:div-six").is_some() && store.node("thm:div-six-below-200").is_some() {
+        store.add_edge(
+            Edge::new("thm:div-six-below-200", "conj:div-six", Relation::Supports).with_note(
+                "exhaustive kernel check for n < 200; the universal statement remains unproven",
+            ),
+        )?;
+    }
     store.save()?;
 
     let janus_report = janus::report(&searches);
     fs::write(run_dir.join("janus.json"), janus_report.to_pretty())?;
+    janus::merge_stats(&mut prior, &searches);
+    janus::save_stats(&config.strategy_stats_path, &prior)?;
 
     let meta = Json::obj()
         .with("run_id", Json::str(&run_id))

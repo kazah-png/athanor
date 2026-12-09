@@ -183,6 +183,8 @@ pub fn run(verifier: &Verifier, out_dir: &Path) -> Result<Json, Box<dyn std::err
     let started = Instant::now();
     let mut results = Vec::new();
     let mut searches = Vec::new();
+    let stats_path = out_dir.join("strategy_stats.json");
+    let mut prior = crate::janus::load_stats(&stats_path);
 
     for p in problems() {
         let timer = Instant::now();
@@ -219,7 +221,8 @@ pub fn run(verifier: &Verifier, out_dir: &Path) -> Result<Json, Box<dyn std::err
         }
 
         let hints: Vec<String> = p.hints.iter().map(|h| h.to_string()).collect();
-        let proof = archimedes::search_statement(verifier, p.id, p.statement, &hints, 5);
+        let proof =
+            archimedes::search_statement_with_prior(verifier, p.id, p.statement, &hints, 5, &prior);
         let proof_verified = proof.verified;
         let attempts = proof.attempts.len();
         let outcome = if proof_verified {
@@ -288,6 +291,9 @@ pub fn run(verifier: &Verifier, out_dir: &Path) -> Result<Json, Box<dyn std::err
         )
         .with("problems", Json::arr(results.iter().map(|r| r.to_json())))
         .with("janus", crate::janus::report(&searches));
+
+    crate::janus::merge_stats(&mut prior, &searches);
+    crate::janus::save_stats(&stats_path, &prior)?;
 
     let last_path = out_dir.join("last.json");
     let previous = fs::read_to_string(&last_path)

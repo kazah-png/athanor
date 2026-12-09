@@ -1,0 +1,50 @@
+{
+  "decide": {
+    "attempts": 8,
+    "failure_kinds": {
+      "kernel_rejected": 8
+    },
+    "successes": 0,
+    "total_ms": 18693
+  },
+  "induction_simp_all_omega": {
+    "attempts": 8,
+    "failure_kinds": {
+      "kernel_rejected": 8
+    },
+    "successes": 0,
+    "total_ms": 18497
+  },
+  "induction_simp_omega": {
+    "attempts": 16,
+    "failure_kinds": {
+      "kernel_rejected": 8
+    },
+    "successes": 8,
+    "total_ms": 36129
+  },
+  "omega": {
+    "attempts": 14,
+    "failure_kinds": {
+      "kernel_rejected": 8
+    },
+    "successes": 6,
+    "total_ms": 32172
+  },
+  "rfl": {
+    "attempts": 5,
+    "failure_kinds": {
+      "kernel_rejected": 5
+    },
+    "successes": 0,
+    "total_ms": 11220
+  },
+  "simp_omega": {
+    "attempts": 9,
+    "failure_kinds": {
+      "kernel_rejected": 5
+    },
+    "successes": 4,
+    "total_ms": 21262
+  }
+}

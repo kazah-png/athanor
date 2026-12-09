@@ -107,13 +107,13 @@ Lean statement.
 |---|---|
 | `lake build` | success, 23 jobs |
 | `cargo build --release` | success |
-| `cargo test` | 35 unit + 6 integration tests pass |
+| `cargo test` | 38 unit + 6 integration tests pass |
 | `athanor demo …` | 4 verified, 1 refuted, 1 inconclusive, integrity OK |
 | `athanor bench …` | 8/8 formalised, 5 verified, 2 refuted, 1 inconclusive |
 
 ## J. Test results
 
-Unit tests cover JSON, model/transitions, store round-trips, formula
+Unit tests (38) cover JSON, model/transitions, store round-trips, formula
 evaluation, ERIS shrinking, experiments, JANUS statistics, token scanning and
 axiom parsing. Integration tests cross the trust boundary: transition parity
 with the Lean core, kernel-accepted Euler certificate, acceptance of true
@@ -160,4 +160,25 @@ lemma-aware proof assembly with mandatory re-verification, and extend ERIS to
 small symbolic domains. In parallel, integrate an optional AI provider
 strictly as a proposal source, keeping the four acceptance conditions
 unchanged.
+
+## P. Continuation after publication (v0.2.0)
+
+Added after the first public commit:
+
+* **JANUS-ordered portfolio.** Strategy statistics are persisted in
+  `benchmarks/strategy_stats.json` and used to order ARCHIMEDES: hints first,
+  then empirical success rate and mean cost. Verdicts are unchanged; only the
+  order (and cost) changes. `athanor janus` prints the table.
+* **Randomized ERIS stage.** When the exhaustive window has ≥ 500 instances, a
+  deterministic 5 000-sample search runs with a seed derived from the
+  conjecture id. Witnesses still require kernel certificates.
+* **Finite verified lemma** `Athanor.Examples.div_six_below_200`
+  (`(List.range 200).all (fun n => decide (6 ∣ n ^ 3 - n)) = true`,
+  axiom `propext`), linked to `conj:div-six` by a `supports` edge that states
+  explicitly that the universal claim remains open.
+* **Measured effect.** Cold benchmark: 5 verified / 2 refuted / 1 inconclusive
+  in 191.9 s; second run with the JANUS prior: identical verdicts in 180.4 s.
+* **Graph after the run:** 25 nodes, 21 edges, integrity OK; 11 kernel-verified
+  nodes with recorded axiom lists.
+* **Tests:** 38 unit + 6 integration, clippy and rustfmt clean.
 

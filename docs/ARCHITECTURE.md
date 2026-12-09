@@ -39,8 +39,10 @@
    mathematical; rejection downgrades the outcome to `inconclusive`.
 6. **Proof search (ARCHIMEDES).** Only if no counterexample was found:
    introduction, linear arithmetic, simplification, algebraic normalisation,
-   structural induction, and small existential witnesses, in hint-first order.
-   Every attempt is recorded with strategy, duration, diagnostics and axioms.
+   structural induction, and small existential witnesses. Hints come first,
+   then strategies ordered by persisted JANUS statistics (success rate, mean
+   cost). Every attempt is recorded with strategy, duration, diagnostics and
+   axioms; ordering never changes a verdict.
 7. **Verification (Lean).** The winning script is compiled by the kernel; the
    axiom report must be present and within policy. Only then does the store
    allow `formally_verified`, which also requires a proof artifact.

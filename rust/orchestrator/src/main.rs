@@ -20,6 +20,7 @@ USAGE:
   athanor import <FILE> [--dir DIR]
   athanor seed       [--dir DIR]
   athanor info       [--lean-root DIR]
+  athanor janus      [--stats FILE]
 
 Defaults: --dir artifacts/knowledge, --artifacts artifacts, --out benchmarks.
 The Lean project root is discovered by walking up from the current directory,
@@ -74,6 +75,7 @@ fn main() {
         Some("import") => cmd_export(&args, false),
         Some("seed") => cmd_seed(&args),
         Some("info") => cmd_info(&args),
+        Some("janus") => cmd_janus(&args),
         Some("help") | Some("--help") | Some("-h") | None => {
             println!("{USAGE}");
             0
@@ -94,6 +96,9 @@ fn cmd_demo(args: &[String]) -> i32 {
             flag(args, "--artifacts").unwrap_or_else(|| "artifacts".into()),
         ),
         lean_root: lean_root(args),
+        strategy_stats_path: PathBuf::from(
+            flag(args, "--stats").unwrap_or_else(|| "benchmarks/strategy_stats.json".into()),
+        ),
     };
     println!(
         "ATHANOR demo: store={} artifacts={}",
@@ -379,6 +384,37 @@ fn cmd_seed(args: &[String]) -> i32 {
             1
         }
     }
+}
+
+fn cmd_janus(args: &[String]) -> i32 {
+    let path = PathBuf::from(
+        flag(args, "--stats").unwrap_or_else(|| "benchmarks/strategy_stats.json".into()),
+    );
+    let stats = athanor::janus::load_stats(&path);
+    if stats.is_empty() {
+        printerr(format!(
+            "no strategy statistics at {}; run `athanor bench` first",
+            path.display()
+        ));
+        return 1;
+    }
+    let order = athanor::janus::recommended_order(&stats);
+    let out = Json::obj()
+        .with(
+            "strategy_stats",
+            Json::Obj(
+                stats
+                    .iter()
+                    .map(|(k, v)| (k.clone(), v.to_json()))
+                    .collect(),
+            ),
+        )
+        .with(
+            "recommended_order",
+            Json::arr(order.into_iter().map(Json::str)),
+        );
+    println!("{}", out.to_pretty());
+    0
 }
 
 fn cmd_info(args: &[String]) -> i32 {

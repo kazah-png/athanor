@@ -57,6 +57,13 @@ theorem euler_poly_fails_at_40 : ¬ IsPrime (40 * 40 + 40 + 41) := by
   rw [h]
   exact not_prime_1681
 
+/-- Exhaustive kernel check of the still-unproven conjecture `6 ∣ n³ − n`
+    on a finite window. This is a verified *finite* fact; it does not prove the
+    universal statement. -/
+theorem div_six_below_200 :
+    (List.range 200).all (fun n => decide (6 ∣ n ^ 3 - n)) = true := by
+  decide
+
 /-- Concrete sanity instance of the evaluator/semantics bridge: the bounded
     formula "for all n in [0,10), n = n" evaluates to `true`. -/
 theorem evalB_demo :

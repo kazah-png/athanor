@@ -46,7 +46,9 @@ Status legend: **DONE** (this build), **PARTIAL**, **PLANNED**, **BLOCKED**
 - Verification obligations: every accepted proof comes from the kernel.
 - Evaluation: benchmark verified count and cost.
 - Failure: a strategy keyed to a specific theorem statement.
-- Learned ranking: PLANNED.
+- Learned ranking: PARTIAL — JANUS statistics now order the portfolio
+  (hints first, then empirical success/cost); strategy *synthesis* remains
+  PLANNED.
 
 ## M5 — Lemma synthesis — PARTIAL
 - Objective: discover and prove intermediate lemmas later proofs can use.

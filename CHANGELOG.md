@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.2.0] — 2026-12-09
+
+### Adaptive proof search (M4/M10)
+- JANUS statistics are persisted (`benchmarks/strategy_stats.json`) and used to
+  order the ARCHIMEDES portfolio: generator hints first, then strategies ranked
+  by empirical success rate and mean cost. Ordering changes only search cost,
+  never verdicts.
+- Added `athanor janus` to inspect statistics and the recommended order.
+
+### Falsification (M3)
+- Added a deterministic randomized ERIS stage (5 000 samples, seeded from the
+  conjecture id) whenever the exhaustive window has at least 500 instances.
+  Witnesses still require a kernel-checked certificate.
+
+### Trusted core
+- Added `Athanor.Examples.div_six_below_200`: kernel-checked finite check of
+  the open conjecture `6 ∣ n³ − n` for n < 200 (axiom `propext`), linked to the
+  conjecture with an explicit `supports` edge and a note that the universal
+  statement remains unproven.
+
 ## [0.1.0] — 2026-12-09 (M0/M1)
 
 ### Trusted core (Lean 4.36.0)

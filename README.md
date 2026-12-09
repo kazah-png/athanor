@@ -35,6 +35,10 @@ Real output of `athanor demo` (Lean 4.36.0, 2026-12-09):
 Benchmark suite (`athanor bench`): **8/8 formalised, 5 kernel-verified,
 2 kernel-refuted, 1 inconclusive**, no regression versus the previous run.
 
+The inconclusive candidate `6 ∣ n³ − n` is accompanied by a kernel-checked
+*finite* lemma (`div_six_below_200`, axiom `propext`) linked with a `supports`
+edge; the universal statement is still not claimed.
+
 These are not scripted displays: the generated Lean files are in
 `artifacts/verification/` and every verdict is the result of compiling them.
 
@@ -59,6 +63,7 @@ cargo run --release -- bench --out benchmarks --lean-root .
 cargo run --release -- status --dir artifacts/knowledge
 cargo run --release -- query related conj:odd-sum-square --dir artifacts/knowledge
 cargo run --release -- integrity --dir artifacts/knowledge
+cargo run --release -- janus
 ```
 
 ## Trust boundary (the part that matters)
@@ -128,10 +133,10 @@ docs/                       architecture, epistemics, roadmap, engineering repor
 | Transition-table parity Lean ↔ Rust | IMPLEMENTED, TESTED |
 | PROMETHEUS: 6 deterministic generators | IMPLEMENTED, TESTED |
 | ERIS: exhaustive/random search, shrinking, Lean certificates | IMPLEMENTED, TESTED (kernel-accepted certificate) |
-| ARCHIMEDES: tactic portfolio, attempt records, minimisation | IMPLEMENTED, TESTED |
+| ARCHIMEDES: tactic portfolio, attempt records, minimisation, JANUS-ordered | IMPLEMENTED, TESTED |
 | Lean verifier: token scan, kernel run, axiom policy | IMPLEMENTED, TESTED |
 | DAEDALUS: 4 exact experiments with seeds/environment | IMPLEMENTED, TESTED |
-| JANUS: strategy statistics, ranking, regression detection | IMPLEMENTED, TESTED |
+| JANUS: statistics, ranking, regression detection, adaptive ordering | IMPLEMENTED, TESTED |
 | HERMES: Markdown + JSON reports bound to artifacts | IMPLEMENTED, TESTED |
 | Benchmarks: 8 problems, metrics, regression gate | IMPLEMENTED, EXECUTED |
 | AI provider layer | PARTIALLY IMPLEMENTED (no provider configured; deterministic fallback) |
@@ -147,8 +152,8 @@ docs/                       architecture, epistemics, roadmap, engineering repor
   predicate and proves the executable test equivalent to it.
 * `omega` is linear; nonlinear goals require explicit normalisation strategies
   or fail (recorded as `inconclusive`).
-* The proof portfolio is bounded and fixed. Failure is never interpreted as
-  falsity.
+* The proof portfolio is bounded; its order is adaptive but its strategy set is
+  fixed. Failure is never interpreted as falsity.
 * Bounded search is bounded; the reports say so explicitly.
 * No literature review is performed, so **no novelty is claimed**.
 * The FNV-1a artifact label is a change detector, not a cryptographic digest.

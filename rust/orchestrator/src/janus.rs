@@ -9,6 +9,8 @@
 use crate::archimedes::ProofSearch;
 use crate::json::Json;
 use std::collections::BTreeMap;
+use std::fs;
+use std::path::Path;
 
 #[derive(Clone, Debug, Default)]
 pub struct StrategyStat {
@@ -130,6 +132,100 @@ pub fn report(searches: &[ProofSearch]) -> Json {
         .with("searches", Json::int(searches.len() as i128))
 }
 
+/// Load persisted strategy statistics. Malformed files are ignored (an empty
+/// prior is a safe prior; it can only change order, never verdicts).
+pub fn load_stats(path: &Path) -> BTreeMap<String, StrategyStat> {
+    let mut out: BTreeMap<String, StrategyStat> = BTreeMap::new();
+    let Ok(text) = fs::read_to_string(path) else {
+        return out;
+    };
+    let Ok(json) = Json::parse(&text) else {
+        return out;
+    };
+    let Some(obj) = json.as_obj() else {
+        return out;
+    };
+    for (name, value) in obj {
+        let Some(stats) = value.as_obj() else {
+            continue;
+        };
+        let attempts = stats
+            .get("attempts")
+            .and_then(|v| v.as_i128())
+            .unwrap_or(0)
+            .max(0) as u32;
+        let successes = stats
+            .get("successes")
+            .and_then(|v| v.as_i128())
+            .unwrap_or(0)
+            .max(0) as u32;
+        let total_ms = stats
+            .get("total_ms")
+            .and_then(|v| v.as_i128())
+            .unwrap_or(0)
+            .max(0) as u128;
+        let mut failure_kinds = BTreeMap::new();
+        if let Some(kinds) = stats.get("failure_kinds").and_then(|v| v.as_obj()) {
+            for (k, v) in kinds {
+                if let Some(n) = v.as_i128() {
+                    failure_kinds.insert(k.clone(), n.max(0) as u32);
+                }
+            }
+        }
+        out.insert(
+            name.clone(),
+            StrategyStat {
+                attempts,
+                successes,
+                total_ms,
+                failure_kinds,
+            },
+        );
+    }
+    out
+}
+
+/// Persist strategy statistics as pretty JSON.
+pub fn save_stats(path: &Path, stats: &BTreeMap<String, StrategyStat>) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let mut obj = Json::obj();
+    for (name, stat) in stats {
+        let failures = stat
+            .failure_kinds
+            .iter()
+            .map(|(k, v)| (k.clone(), Json::int(*v as i128)))
+            .collect();
+        obj.insert(
+            name.clone(),
+            Json::obj()
+                .with("attempts", Json::int(stat.attempts as i128))
+                .with("successes", Json::int(stat.successes as i128))
+                .with("total_ms", Json::int(stat.total_ms as i128))
+                .with("failure_kinds", Json::Obj(failures)),
+        );
+    }
+    fs::write(path, obj.to_pretty())
+}
+
+/// Add the observations of a run to a prior, returning the updated table.
+pub fn merge_stats(base: &mut BTreeMap<String, StrategyStat>, searches: &[ProofSearch]) {
+    for search in searches {
+        for attempt in &search.attempts {
+            let entry = base.entry(attempt.strategy.clone()).or_default();
+            entry.attempts = entry.attempts.saturating_add(1);
+            entry.total_ms = entry.total_ms.saturating_add(attempt.duration_ms);
+            if attempt.accepted {
+                entry.successes = entry.successes.saturating_add(1);
+            } else if let Some(reason) = &attempt.reason {
+                let bucket = failure_kind(reason).to_string();
+                *entry.failure_kinds.entry(bucket).or_insert(0) += 1;
+            }
+        }
+    }
+}
+
 /// Compare aggregate metrics with a previous run. Returns human-readable
 /// regression notices; an empty vector means no regression detected.
 pub fn regressions(previous: Option<&Json>, current: &Json) -> Vec<String> {
@@ -200,6 +296,26 @@ mod tests {
         assert_eq!(stats["simp"].attempts, 2);
         assert_eq!(stats["simp"].failure_kinds["kernel_rejected"], 2);
         assert_eq!(recommended_order(&stats)[0], "omega");
+    }
+
+    #[test]
+    fn merge_accumulates_observations() {
+        let searches = vec![ProofSearch {
+            attempts: vec![
+                attempt("omega", true, 100, None),
+                attempt("simp", false, 50, Some("Lean rejected")),
+            ],
+            verified: true,
+            winner: Some(0),
+            total_ms: 150,
+            minimized_script: None,
+        }];
+        let mut stats = collect(&searches);
+        let before = stats["omega"].attempts;
+        merge_stats(&mut stats, &searches);
+        assert_eq!(stats["omega"].attempts, before + 1);
+        assert_eq!(stats["omega"].successes, 2);
+        assert_eq!(stats["simp"].failure_kinds["kernel_rejected"], 2);
     }
 
     #[test]
