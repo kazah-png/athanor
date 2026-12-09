@@ -1,0 +1,30 @@
+# Rust / Cargo
+target/
+
+# Lean / Lake
+.lake/
+*.olean
+*.ilean
+
+# Generated research artifacts (reproducible with `athanor demo`)
+artifacts/
+
+# Benchmark scratch (keep last.json as the regression baseline)
+benchmarks/results-*.json
+benchmarks/verification/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Secrets — never commit credentials
+.env
+*.key

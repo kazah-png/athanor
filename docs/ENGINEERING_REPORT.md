@@ -1,0 +1,163 @@
+# Engineering report — ATHANOR 0.1.0 (M0/M1)
+
+Statuses are used strictly: **IMPLEMENTED**, **COMPILED**, **FORMALLY
+VERIFIED**, **TESTED**, **PARTIAL**, **PLANNED**, **BLOCKED**.
+
+## A. Environment detected
+
+| Item | Value |
+|---|---|
+| OS / arch | Windows 10.0.26300, x86_64 |
+| CPU / RAM / disk | 12 threads; ~16 GB; 329 GB free on C: |
+| GPU | NVIDIA RTX 4060 (8 GB) — unused |
+| Lean | 4.36.0 (`x86_64-w64-windows-gnu`), installed via elan 4.5.0 |
+| Lake | 5.0.0-src+611c117 |
+| Rust | rustc/cargo 1.98.1 |
+| Python | 3.11 / 3.14 available |
+| Julia | **not installed** |
+| SWI-Prolog | **not installed** |
+| Network | GitHub, lean-lang, PyPI reachable |
+| Mathlib | not installed (deliberately not used) |
+
+## B. Architecture implemented
+
+Lean trusted core (epistemic model, typed statements, formula language with
+kernel-proved soundness, trust policy, JSON CLI) + Rust orchestrator
+(PROMETHEUS, ERIS, ARCHIMEDES, DAEDALUS, JANUS, HERMES, verifier, persistent
+graph, pipeline, benchmarks, CLI) + Python AI adapter (deterministic fallback,
+no provider configured).
+
+## C. Files created
+
+* Lean: `lakefile.lean`, `lean-toolchain`, `Athanor.lean`,
+  `Athanor/Core/Epistemic.lean`, `Athanor/Core/Signature.lean`,
+  `Athanor/Logic/Formula.lean`, `Athanor/Verification/Trust.lean`,
+  `Athanor/Examples/Foundation.lean`, `Athanor/CLI.lean`.
+* Rust: `rust/orchestrator/src/{json,model,store,formula,eris,conjecture,
+  archimedes,daedalus,janus,hermes,lean,pipeline,bench,main,lib}.rs`,
+  `tests/integration.rs`, `Cargo.toml`.
+* Python: `python/integrations/provider.py`, `python/README.md`.
+* Docs: `README.md`, `docs/{ARCHITECTURE,EPISTEMICS,TRUST,ROADMAP,
+  ENGINEERING_REPORT}.md`, `CONTRIBUTING.md`, `CHANGELOG.md`.
+* Build/CI: `Makefile`, `Cargo.toml`, `.github/workflows/ci.yml`,
+  `.gitignore`, `LICENSE`, `CITATION.cff`.
+* Benchmarks: `benchmarks/last.json`, `benchmarks/README.md`.
+
+No unrelated user files in the workspace were modified.
+
+## D. Working subsystems
+
+* Epistemic state machine with proved invariants — FORMALLY VERIFIED.
+* Formula language + `evalB` + `evalB_correct` — FORMALLY VERIFIED.
+* Primality bridge `isPrimeB_spec` and concrete prime/composite facts —
+  FORMALLY VERIFIED.
+* Knowledge graph (persistence, revisions, queries, integrity) — TESTED.
+* Lean↔Rust transition parity — TESTED (100/100 pairs).
+* Generators, ERIS search/shrinking, certificates — TESTED; certificates
+  kernel-accepted.
+* Proof portfolio + minimisation — TESTED; proofs kernel-accepted.
+* Experiments, reports, benchmark suite, JANUS regression gate — TESTED.
+
+## E. Lean theorems actually verified
+
+* `Athanor.Examples.sum_first_n_odds`, `window_check_sound`, `prime_41`,
+  `not_prime_1681`, `dvd_1681`, `euler_poly_prime_below_40`,
+  `euler_poly_fails_at_40`.
+* `Athanor.Logic.evalB_correct`, `evalB_true_iff_holds`,
+  `evalB_false_iff_not_holds`, `isPrimeB_spec`, `allOpt_sound`,
+  `allOpt_false`, `anyOpt_true`, `anyOpt_false`.
+* `Athanor.Core.{transition_refl, refuted_terminal,
+  experimental_support_is_not_proof, proposal_cannot_be_verified,
+  verification_requires_attempt, failed_search_is_not_refutation,
+  refutation_needs_investigation, advance_rejects_illegal_transition,
+  advance_verified_requires_formal_statement}`.
+* `Athanor.Verification.{sorry_not_trusted, propext_trusted, choice_trusted,
+  quot_trusted}`.
+
+All checked by `lake build`; `#print axioms` reports only `propext`,
+`Quot.sound` (and `Classical.choice` where noted).
+
+## F. Conjectures generated
+
+Six deterministic candidates: odd-sum square identity, Euler polynomial
+primality, 6 ∣ n³−n, binomial square expansion, doubling symmetry, n ≤ n²+1.
+Each carries a rationale, a data check over a recorded window and a formal
+Lean statement.
+
+## G. Counterexamples discovered
+
+* Euler polynomial: n = 40, value 1681 = 41². Witness minimised by the search
+  (`shrink_steps` recorded), trace stored, certificate
+  `evalB (prime (n²+n+41)) (n:=40) = some false` accepted by the kernel
+  (axioms `[propext]`).
+* Benchmark additionally refuted `n² = n + n` at n = 1, certificate accepted.
+
+## H. Experiments executed
+
+* Partial sums of odd numbers (n ≤ 100), exact.
+* σ(n) parity sweep (n ≤ 500) — the sweep refuted a wrong hypothesis (σ odd
+  iff square) and identified the correct statement (square **or twice a
+  square**), recorded in the experiment note.
+* Collatz stopping times (n ≤ 20 000, step cap recorded).
+* Handshake lemma on 25 pseudo-random graphs (seed recorded).
+
+## I. Build commands and results
+
+| Command | Result |
+|---|---|
+| `lake build` | success, 23 jobs |
+| `cargo build --release` | success |
+| `cargo test` | 35 unit + 6 integration tests pass |
+| `athanor demo …` | 4 verified, 1 refuted, 1 inconclusive, integrity OK |
+| `athanor bench …` | 8/8 formalised, 5 verified, 2 refuted, 1 inconclusive |
+
+## J. Test results
+
+Unit tests cover JSON, model/transitions, store round-trips, formula
+evaluation, ERIS shrinking, experiments, JANUS statistics, token scanning and
+axiom parsing. Integration tests cross the trust boundary: transition parity
+with the Lean core, kernel-accepted Euler certificate, acceptance of true
+theorems, rejection of false claims and `sorry`, differential evaluator
+checks, persistence/integrity/cycle detection.
+
+## K. Dependencies installed
+
+* elan 4.5.0 + Lean/Lake 4.36.0 (downloaded from `releases.lean-lang.org`).
+* No Rust crates added; no Python packages installed; no Mathlib.
+
+## L. External integrations
+
+* AI providers: **not configured**. The Python adapter reports
+  `configured=false`; the pipeline runs entirely on deterministic strategies.
+* Julia numerical backend: **BLOCKED** (no interpreter).
+* Prolog: **BLOCKED** (no interpreter).
+
+## M. Known limitations
+
+* Fixed tactic portfolio; failure is `inconclusive`, never falsity.
+* `omega` is linear, so nonlinear goals need explicit normalisation scripts.
+* Bounded searches are bounded; reports say so.
+* No literature review; novelty is never claimed.
+* FNV-1a labels are change detectors, not signatures.
+* Lemma synthesis stops at independently verified candidates; automatic proof
+  restructuring is planned.
+* The knowledge store is single-writer; concurrent campaigns are not yet
+  supported.
+
+## N. Security and trust assumptions
+
+* TCB: Lean kernel + trusted core + verifier + policy.
+* Banned tokens and `#print axioms` enforcement; missing reports reject.
+* Generated sources, model output and imported claims are untrusted.
+* Axioms are policy, not data; axiom-dependent results expose assumptions.
+* Lean runs with user permissions (not sandboxed).
+
+## O. Next recommended milestone
+
+M5 continuation: replace the fixed portfolio ordering with a benchmark-driven
+selector that uses JANUS measurements (success and cost by goal shape), add
+lemma-aware proof assembly with mandatory re-verification, and extend ERIS to
+small symbolic domains. In parallel, integrate an optional AI provider
+strictly as a proposal source, keeping the four acceptance conditions
+unchanged.
+

@@ -1,0 +1,402 @@
+//! ATHANOR command line.
+
+use athanor::json::Json;
+use athanor::lean::{Toolchain, Verifier};
+use athanor::model::Status;
+use athanor::pipeline::{self, PipelineConfig};
+use athanor::store::Store;
+use std::path::PathBuf;
+
+const USAGE: &str = "\
+ATHANOR — autonomous scientific discovery engine (M1)
+
+USAGE:
+  athanor demo       [--dir DIR] [--artifacts DIR] [--lean-root DIR]
+  athanor bench      [--out DIR] [--lean-root DIR]
+  athanor status     [--dir DIR]
+  athanor query <deps|dependents|def-users|unresolved|contradictions|axioms> [ID] [--dir DIR]
+  athanor integrity  [--dir DIR]
+  athanor export <FILE> [--dir DIR]
+  athanor import <FILE> [--dir DIR]
+  athanor seed       [--dir DIR]
+  athanor info       [--lean-root DIR]
+
+Defaults: --dir artifacts/knowledge, --artifacts artifacts, --out benchmarks.
+The Lean project root is discovered by walking up from the current directory,
+or supplied with --lean-root.
+";
+
+fn flag(args: &[String], name: &str) -> Option<String> {
+    args.iter()
+        .position(|a| a == name)
+        .and_then(|i| args.get(i + 1))
+        .cloned()
+}
+
+fn positional(args: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut skip = false;
+    for a in args {
+        if skip {
+            skip = false;
+            continue;
+        }
+        if a.starts_with("--") {
+            skip = true;
+            continue;
+        }
+        out.push(a.clone());
+    }
+    out
+}
+
+fn store_dir(args: &[String]) -> PathBuf {
+    PathBuf::from(flag(args, "--dir").unwrap_or_else(|| "artifacts/knowledge".into()))
+}
+
+fn lean_root(args: &[String]) -> Option<PathBuf> {
+    flag(args, "--lean-root").map(PathBuf::from)
+}
+
+fn printerr(msg: impl std::fmt::Display) {
+    eprintln!("athanor: {msg}");
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let code = match args.first().map(|s| s.as_str()) {
+        Some("demo") => cmd_demo(&args),
+        Some("bench") => cmd_bench(&args),
+        Some("status") => cmd_status(&args),
+        Some("query") => cmd_query(&args),
+        Some("integrity") => cmd_integrity(&args),
+        Some("export") => cmd_export(&args, true),
+        Some("import") => cmd_export(&args, false),
+        Some("seed") => cmd_seed(&args),
+        Some("info") => cmd_info(&args),
+        Some("help") | Some("--help") | Some("-h") | None => {
+            println!("{USAGE}");
+            0
+        }
+        Some(other) => {
+            printerr(format!("unknown command `{other}`"));
+            eprintln!("{USAGE}");
+            2
+        }
+    };
+    std::process::exit(code);
+}
+
+fn cmd_demo(args: &[String]) -> i32 {
+    let config = PipelineConfig {
+        store_dir: store_dir(args),
+        artifact_dir: PathBuf::from(
+            flag(args, "--artifacts").unwrap_or_else(|| "artifacts".into()),
+        ),
+        lean_root: lean_root(args),
+    };
+    println!(
+        "ATHANOR demo: store={} artifacts={}",
+        config.store_dir.display(),
+        config.artifact_dir.display()
+    );
+    match pipeline::run(&config) {
+        Ok(summary) => {
+            println!("run: {}", summary.run_id);
+            println!("lean: {}", summary.lean_version);
+            for r in &summary.results {
+                println!("  [{}] {} — {}", r.outcome.tag(), r.id, r.detail);
+            }
+            let m = summary.metrics();
+            println!(
+                "metrics: verified={} refuted={} inconclusive={}",
+                m.get("verified").and_then(|v| v.as_i128()).unwrap_or(0),
+                m.get("refuted").and_then(|v| v.as_i128()).unwrap_or(0),
+                m.get("inconclusive").and_then(|v| v.as_i128()).unwrap_or(0),
+            );
+            println!("report: {}", summary.report_markdown.display());
+            if summary.integrity_issues.is_empty() {
+                println!("integrity: OK");
+            } else {
+                println!("integrity: {} issue(s)", summary.integrity_issues.len());
+                for issue in &summary.integrity_issues {
+                    println!("  - {issue}");
+                }
+            }
+            0
+        }
+        Err(e) => {
+            printerr(format!("demo failed: {e}"));
+            1
+        }
+    }
+}
+
+fn cmd_bench(args: &[String]) -> i32 {
+    let out = PathBuf::from(flag(args, "--out").unwrap_or_else(|| "benchmarks".into()));
+    let toolchain = match Toolchain::detect(lean_root(args).as_deref()) {
+        Ok(t) => t,
+        Err(e) => {
+            printerr(e);
+            return 1;
+        }
+    };
+    let verifier = match Verifier::new(toolchain, out.join("verification")) {
+        Ok(v) => v,
+        Err(e) => {
+            printerr(e);
+            return 1;
+        }
+    };
+    match athanor::bench::run(&verifier, &out) {
+        Ok(report) => {
+            if let Some(metrics) = report.get("metrics") {
+                println!("{}", metrics.to_pretty());
+            }
+            if let Some(regs) = report.get("regressions").and_then(|v| v.as_arr()) {
+                if !regs.is_empty() {
+                    println!("regressions detected:");
+                    for r in regs {
+                        if let Some(s) = r.as_str() {
+                            println!("  - {s}");
+                        }
+                    }
+                }
+            }
+            println!("suite written under {}", out.display());
+            0
+        }
+        Err(e) => {
+            printerr(format!("bench failed: {e}"));
+            1
+        }
+    }
+}
+
+fn cmd_status(args: &[String]) -> i32 {
+    match Store::open(store_dir(args)) {
+        Ok(store) => {
+            println!("{}", store.stats().to_pretty());
+            0
+        }
+        Err(e) => {
+            printerr(e);
+            1
+        }
+    }
+}
+
+fn cmd_integrity(args: &[String]) -> i32 {
+    match Store::open(store_dir(args)) {
+        Ok(store) => {
+            let issues = store.integrity();
+            if issues.is_empty() {
+                println!(
+                    "integrity: OK ({} nodes, {} edges)",
+                    store.graph().nodes.len(),
+                    store.graph().edges.len()
+                );
+                0
+            } else {
+                println!("integrity: {} issue(s)", issues.len());
+                for issue in issues {
+                    println!("  - {issue}");
+                }
+                1
+            }
+        }
+        Err(e) => {
+            printerr(e);
+            1
+        }
+    }
+}
+
+fn node_json(n: &athanor::model::Node) -> Json {
+    Json::obj()
+        .with("id", Json::str(&n.id))
+        .with("kind", Json::str(n.kind.tag()))
+        .with("status", Json::str(n.status.tag()))
+        .with("title", Json::str(&n.title))
+        .with(
+            "domain",
+            n.domain.map(|d| Json::str(d.tag())).unwrap_or(Json::Null),
+        )
+}
+
+fn cmd_query(args: &[String]) -> i32 {
+    let pos = positional(args);
+    let sub = pos.get(1).map(|s| s.as_str()).unwrap_or("");
+    let id = pos.get(2).map(|s| s.as_str());
+    let store = match Store::open(store_dir(args)) {
+        Ok(s) => s,
+        Err(e) => {
+            printerr(e);
+            return 1;
+        }
+    };
+    let out = match sub {
+        "deps" | "dependents" | "def-users" => {
+            let id = match id {
+                Some(i) => i,
+                None => {
+                    printerr("query requires an id");
+                    return 2;
+                }
+            };
+            if store.node(id).is_none() {
+                printerr(format!("unknown node {id}"));
+                return 1;
+            }
+            let nodes = match sub {
+                "deps" => store.transitive_dependencies(id),
+                "dependents" => store.dependents(id),
+                _ => store.users_of_definition(id),
+            };
+            Json::arr(nodes.iter().map(|n| node_json(n)))
+        }
+        "node" => {
+            let id = match id {
+                Some(i) => i,
+                None => {
+                    printerr("query node requires an id");
+                    return 2;
+                }
+            };
+            match store.node(id) {
+                Some(n) => n.to_json(),
+                None => {
+                    printerr(format!("unknown node {id}"));
+                    return 1;
+                }
+            }
+        }
+        "related" => {
+            let id = match id {
+                Some(i) => i,
+                None => {
+                    printerr("query related requires an id");
+                    return 2;
+                }
+            };
+            if store.node(id).is_none() {
+                printerr(format!("unknown node {id}"));
+                return 1;
+            }
+            Json::arr(
+                store
+                    .graph()
+                    .edges
+                    .iter()
+                    .filter(|e| e.from == id || e.to == id)
+                    .map(|e| {
+                        let other = if e.from == id { &e.to } else { &e.from };
+                        Json::obj()
+                            .with(
+                                "direction",
+                                Json::str(if e.from == id { "out" } else { "in" }),
+                            )
+                            .with("relation", Json::str(e.relation.tag()))
+                            .with("note", Json::str(&e.note))
+                            .with(
+                                "node",
+                                store.node(other).map(node_json).unwrap_or(Json::Null),
+                            )
+                    }),
+            )
+        }
+        "unresolved" => Json::arr(store.unresolved().iter().map(|n| node_json(n))),
+        "contradictions" => Json::arr(
+            store
+                .contradictions()
+                .iter()
+                .map(|(a, b)| Json::obj().with("a", node_json(a)).with("b", node_json(b))),
+        ),
+        "axioms" => Json::arr(store.statements_with_axioms().iter().map(|(n, ax)| {
+            Json::obj()
+                .with("node", node_json(n))
+                .with("axioms", Json::arr(ax.iter().map(Json::str)))
+        })),
+        other => {
+            printerr(format!("unknown query `{other}`"));
+            return 2;
+        }
+    };
+    println!("{}", out.to_pretty());
+    0
+}
+
+fn cmd_export(args: &[String], export: bool) -> i32 {
+    let pos = positional(args);
+    let path = match pos.get(1) {
+        Some(p) => p.clone(),
+        None => {
+            printerr("export/import requires a file path");
+            return 2;
+        }
+    };
+    let mut store = match Store::open(store_dir(args)) {
+        Ok(s) => s,
+        Err(e) => {
+            printerr(e);
+            return 1;
+        }
+    };
+    let result = if export {
+        store.export(&path)
+    } else {
+        store.import(&path)
+    };
+    match result {
+        Ok(()) => {
+            println!("{}: {path}", if export { "exported" } else { "imported" });
+            0
+        }
+        Err(e) => {
+            printerr(e);
+            1
+        }
+    }
+}
+
+fn cmd_seed(args: &[String]) -> i32 {
+    match Store::open(store_dir(args)) {
+        Ok(mut store) => match pipeline::seed_foundations(&mut store) {
+            Ok(()) => {
+                println!(
+                    "seeded foundational knowledge ({} nodes)",
+                    store.graph().nodes.len()
+                );
+                0
+            }
+            Err(e) => {
+                printerr(e);
+                1
+            }
+        },
+        Err(e) => {
+            printerr(e);
+            1
+        }
+    }
+}
+
+fn cmd_info(args: &[String]) -> i32 {
+    let mut info = Json::obj()
+        .with("engine", Json::str("athanor"))
+        .with("version", Json::str(athanor::VERSION))
+        .with("target_os", Json::str(std::env::consts::OS))
+        .with("target_arch", Json::str(std::env::consts::ARCH))
+        .with("statuses", Json::int(Status::ALL.len() as i128));
+    match Toolchain::detect(lean_root(args).as_deref()) {
+        Ok(t) => {
+            info.insert("lean", Json::str(t.lean_version()));
+            info.insert("lean_root", Json::str(t.lean_root.display().to_string()));
+        }
+        Err(e) => {
+            info.insert("lean", Json::str(format!("unavailable: {e}")));
+        }
+    }
+    println!("{}", info.to_pretty());
+    0
+}

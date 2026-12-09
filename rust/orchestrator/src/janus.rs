@@ -1,0 +1,223 @@
+//! JANUS — controlled self-evaluation.
+//!
+//! JANUS does not modify the trusted core. It aggregates proof-search records,
+//! ranks strategies by observed success and cost, classifies failures, and
+//! compares a new run against the previous benchmark to detect regressions.
+//! Any change to the search portfolio remains a source change that must pass
+//! review, compilation, tests and benchmarks before it is trusted.
+
+use crate::archimedes::ProofSearch;
+use crate::json::Json;
+use std::collections::BTreeMap;
+
+#[derive(Clone, Debug, Default)]
+pub struct StrategyStat {
+    pub attempts: u32,
+    pub successes: u32,
+    pub total_ms: u128,
+    pub failure_kinds: BTreeMap<String, u32>,
+}
+
+impl StrategyStat {
+    pub fn mean_ms(&self) -> u128 {
+        if self.attempts == 0 {
+            0
+        } else {
+            self.total_ms / self.attempts as u128
+        }
+    }
+
+    pub fn success_rate(&self) -> f64 {
+        if self.attempts == 0 {
+            0.0
+        } else {
+            self.successes as f64 / self.attempts as f64
+        }
+    }
+
+    pub fn to_json(&self) -> Json {
+        Json::obj()
+            .with("attempts", Json::int(self.attempts as i128))
+            .with("successes", Json::int(self.successes as i128))
+            .with("mean_ms", Json::int(self.mean_ms() as i128))
+            .with(
+                "success_rate_permille",
+                Json::int((self.success_rate() * 1000.0).round() as i128),
+            )
+            .with(
+                "failure_kinds",
+                Json::Obj(
+                    self.failure_kinds
+                        .iter()
+                        .map(|(k, v)| (k.clone(), Json::int(*v as i128)))
+                        .collect(),
+                ),
+            )
+    }
+}
+
+/// Classify a rejection reason into a stable bucket.
+pub fn failure_kind(reason: &str) -> &'static str {
+    let r = reason.to_lowercase();
+    if r.contains("banned token") {
+        "policy_violation"
+    } else if r.contains("timed out") {
+        "timeout"
+    } else if r.contains("untrusted axioms") {
+        "untrusted_axioms"
+    } else if r.contains("axiom report missing") {
+        "missing_axiom_report"
+    } else if r.contains("verifier error") {
+        "infrastructure"
+    } else if r.contains("rejected") {
+        "kernel_rejected"
+    } else {
+        "other"
+    }
+}
+
+pub fn collect(searches: &[ProofSearch]) -> BTreeMap<String, StrategyStat> {
+    let mut stats: BTreeMap<String, StrategyStat> = BTreeMap::new();
+    for search in searches {
+        for attempt in &search.attempts {
+            let entry = stats.entry(attempt.strategy.clone()).or_default();
+            entry.attempts += 1;
+            entry.total_ms += attempt.duration_ms;
+            if attempt.accepted {
+                entry.successes += 1;
+            } else if let Some(reason) = &attempt.reason {
+                *entry
+                    .failure_kinds
+                    .entry(failure_kind(reason).to_string())
+                    .or_insert(0) += 1;
+            } else {
+                *entry.failure_kinds.entry("unknown".into()).or_insert(0) += 1;
+            }
+        }
+    }
+    stats
+}
+
+/// Ranking: success rate (desc), then mean cost (asc), then name.
+pub fn recommended_order(stats: &BTreeMap<String, StrategyStat>) -> Vec<String> {
+    let mut items: Vec<(&String, &StrategyStat)> = stats.iter().collect();
+    items.sort_by(|a, b| {
+        b.1.success_rate()
+            .partial_cmp(&a.1.success_rate())
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(a.1.mean_ms().cmp(&b.1.mean_ms()))
+            .then(a.0.cmp(b.0))
+    });
+    items.into_iter().map(|(k, _)| k.clone()).collect()
+}
+
+pub fn report(searches: &[ProofSearch]) -> Json {
+    let stats = collect(searches);
+    Json::obj()
+        .with(
+            "strategy_stats",
+            Json::Obj(
+                stats
+                    .iter()
+                    .map(|(k, v)| (k.clone(), v.to_json()))
+                    .collect(),
+            ),
+        )
+        .with(
+            "recommended_order",
+            Json::arr(recommended_order(&stats).into_iter().map(Json::str)),
+        )
+        .with("searches", Json::int(searches.len() as i128))
+}
+
+/// Compare aggregate metrics with a previous run. Returns human-readable
+/// regression notices; an empty vector means no regression detected.
+pub fn regressions(previous: Option<&Json>, current: &Json) -> Vec<String> {
+    let mut out = Vec::new();
+    let prev = match previous {
+        Some(p) => p,
+        None => return out,
+    };
+    let metrics = ["verified", "refuted", "counterexamples", "formalized"];
+    let prev_metrics = prev.get("metrics");
+    let cur_metrics = current.get("metrics");
+    for key in metrics {
+        let a = prev_metrics
+            .and_then(|m| m.get(key))
+            .and_then(|v| v.as_i128())
+            .unwrap_or(0);
+        let b = cur_metrics
+            .and_then(|m| m.get(key))
+            .and_then(|v| v.as_i128())
+            .unwrap_or(0);
+        if b < a {
+            out.push(format!("regression: {key} dropped from {a} to {b}"));
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::archimedes::ProofAttempt;
+
+    fn attempt(strategy: &str, accepted: bool, ms: u128, reason: Option<&str>) -> ProofAttempt {
+        ProofAttempt {
+            strategy: strategy.into(),
+            accepted,
+            duration_ms: ms,
+            reason: reason.map(|r| r.to_string()),
+            axioms: vec![],
+            source_path: String::new(),
+            script: String::new(),
+        }
+    }
+
+    #[test]
+    fn stats_and_ranking() {
+        let searches = vec![
+            ProofSearch {
+                attempts: vec![
+                    attempt("omega", true, 100, None),
+                    attempt("simp", false, 50, Some("Lean rejected")),
+                ],
+                verified: true,
+                winner: Some(0),
+                total_ms: 150,
+                minimized_script: None,
+            },
+            ProofSearch {
+                attempts: vec![attempt("simp", false, 60, Some("Lean rejected"))],
+                verified: false,
+                winner: None,
+                total_ms: 60,
+                minimized_script: None,
+            },
+        ];
+        let stats = collect(&searches);
+        assert_eq!(stats["omega"].successes, 1);
+        assert_eq!(stats["simp"].attempts, 2);
+        assert_eq!(stats["simp"].failure_kinds["kernel_rejected"], 2);
+        assert_eq!(recommended_order(&stats)[0], "omega");
+    }
+
+    #[test]
+    fn regression_detection() {
+        let prev = Json::obj().with(
+            "metrics",
+            Json::obj()
+                .with("verified", Json::int(5))
+                .with("refuted", Json::int(2)),
+        );
+        let cur = Json::obj().with(
+            "metrics",
+            Json::obj()
+                .with("verified", Json::int(4))
+                .with("refuted", Json::int(2)),
+        );
+        let r = regressions(Some(&prev), &cur);
+        assert_eq!(r.len(), 1);
+        assert!(r[0].contains("verified"));
+    }
+}

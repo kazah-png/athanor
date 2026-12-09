@@ -1,0 +1,197 @@
+{
+  "generated_at": "2026-12-09T04:02:18Z",
+  "janus": {
+    "recommended_order": [
+      "induction_simp_omega",
+      "omega",
+      "simp_omega",
+      "simp",
+      "induction_simp_all_omega",
+      "decide",
+      "rfl"
+    ],
+    "searches": 8,
+    "strategy_stats": {
+      "decide": {
+        "attempts": 3,
+        "failure_kinds": {
+          "kernel_rejected": 3
+        },
+        "mean_ms": 2379,
+        "success_rate_permille": 0,
+        "successes": 0
+      },
+      "induction_simp_all_omega": {
+        "attempts": 1,
+        "failure_kinds": {
+          "kernel_rejected": 1
+        },
+        "mean_ms": 2226,
+        "success_rate_permille": 0,
+        "successes": 0
+      },
+      "induction_simp_omega": {
+        "attempts": 3,
+        "failure_kinds": {
+          "kernel_rejected": 1
+        },
+        "mean_ms": 2103,
+        "success_rate_permille": 667,
+        "successes": 2
+      },
+      "omega": {
+        "attempts": 5,
+        "failure_kinds": {
+          "kernel_rejected": 3
+        },
+        "mean_ms": 2451,
+        "success_rate_permille": 400,
+        "successes": 2
+      },
+      "rfl": {
+        "attempts": 3,
+        "failure_kinds": {
+          "kernel_rejected": 3
+        },
+        "mean_ms": 2631,
+        "success_rate_permille": 0,
+        "successes": 0
+      },
+      "simp": {
+        "attempts": 2,
+        "failure_kinds": {
+          "kernel_rejected": 2
+        },
+        "mean_ms": 2163,
+        "success_rate_permille": 0,
+        "successes": 0
+      },
+      "simp_omega": {
+        "attempts": 3,
+        "failure_kinds": {
+          "kernel_rejected": 2
+        },
+        "mean_ms": 2294,
+        "success_rate_permille": 333,
+        "successes": 1
+      }
+    }
+  },
+  "lean_version": "Lean (version 4.36.0, x86_64-w64-windows-gnu, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, Release)",
+  "metrics": {
+    "counterexamples": 2,
+    "formalized": 8,
+    "problems": 8,
+    "refuted": 2,
+    "total_ms": 181828,
+    "verified": 5
+  },
+  "policy_source": "lean-cli",
+  "problems": [
+    {
+      "certificate_accepted": false,
+      "counterexample_found": false,
+      "detail": "kernel accepted `omega`",
+      "duration_ms": 13386,
+      "expectation": "provable",
+      "formalized": true,
+      "id": "b-even",
+      "outcome": "verified",
+      "proof_attempts": 1,
+      "proof_verified": true,
+      "title": "2n = n + n"
+    },
+    {
+      "certificate_accepted": false,
+      "counterexample_found": false,
+      "detail": "kernel accepted `simp_omega`",
+      "duration_ms": 17999,
+      "expectation": "provable",
+      "formalized": true,
+      "id": "b-square-expansion",
+      "outcome": "verified",
+      "proof_attempts": 1,
+      "proof_verified": true,
+      "title": "(n+1)² expansion"
+    },
+    {
+      "certificate_accepted": false,
+      "counterexample_found": false,
+      "detail": "kernel accepted `induction_simp_omega`",
+      "duration_ms": 28205,
+      "expectation": "provable",
+      "formalized": true,
+      "id": "b-sum-odds",
+      "outcome": "verified",
+      "proof_attempts": 1,
+      "proof_verified": true,
+      "title": "Sum of first n odds"
+    },
+    {
+      "certificate_accepted": false,
+      "counterexample_found": false,
+      "detail": "kernel accepted `omega`",
+      "duration_ms": 13464,
+      "expectation": "provable",
+      "formalized": true,
+      "id": "b-comm-add",
+      "outcome": "verified",
+      "proof_attempts": 1,
+      "proof_verified": true,
+      "title": "Commutativity of addition"
+    },
+    {
+      "certificate_accepted": true,
+      "counterexample_found": true,
+      "detail": "witness [40]; certificate accepted",
+      "duration_ms": 27732,
+      "expectation": "refutable",
+      "formalized": true,
+      "id": "b-euler-prime",
+      "outcome": "refuted",
+      "proof_attempts": 5,
+      "proof_verified": false,
+      "title": "Euler polynomial primality"
+    },
+    {
+      "certificate_accepted": true,
+      "counterexample_found": true,
+      "detail": "witness [1]; certificate accepted",
+      "duration_ms": 27327,
+      "expectation": "refutable",
+      "formalized": true,
+      "id": "b-false-square",
+      "outcome": "refuted",
+      "proof_attempts": 5,
+      "proof_verified": false,
+      "title": "n² = n + n"
+    },
+    {
+      "certificate_accepted": false,
+      "counterexample_found": false,
+      "detail": "no proof in 5 attempts; no counterexample in window 300",
+      "duration_ms": 23490,
+      "expectation": "either",
+      "formalized": true,
+      "id": "b-div-six",
+      "outcome": "inconclusive",
+      "proof_attempts": 5,
+      "proof_verified": false,
+      "title": "6 divides n³ − n"
+    },
+    {
+      "certificate_accepted": false,
+      "counterexample_found": false,
+      "detail": "kernel accepted `induction_simp_omega`",
+      "duration_ms": 30221,
+      "expectation": "either",
+      "formalized": true,
+      "id": "b-square-dominates",
+      "outcome": "verified",
+      "proof_attempts": 1,
+      "proof_verified": true,
+      "title": "n ≤ n² + 1"
+    }
+  ],
+  "suite_version": "2026.12-m1"
+}

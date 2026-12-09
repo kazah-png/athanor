@@ -1,0 +1,166 @@
+# ATHANOR — Autonomous Scientific Discovery Engine
+
+**ATHANOR is research infrastructure, not a chatbot.** It proposes mathematical
+conjectures from data, searches for counterexamples, attempts proofs with a
+bounded tactic portfolio, and accepts a result *only* when the Lean 4 kernel
+accepts the generated proof under an explicit trust policy.
+
+The defining property is a strict separation between three activities that
+are usually conflated:
+
+| Activity | Subsystem | Can it establish truth? |
+|---|---|---|
+| Proposing | PROMETHEUS (conjecture generation) | **No** |
+| Testing | ERIS (falsification), DAEDALUS (experiments) | **No** — evidence only |
+| Verifying | ARCHIMEDES + the Lean kernel | **Yes, and only this** |
+
+Every knowledge object carries exactly one epistemic status, and status
+transitions are validated twice: by a formal state machine in Lean
+(`Athanor/Core/Epistemic.lean`) and by a mirror in the orchestrator that is
+compared against the Lean table pair-by-pair in an integration test.
+
+## What actually runs (verified in this workspace)
+
+Real output of `athanor demo` (Lean 4.36.0, 2026-12-09):
+
+| Candidate | Outcome | Evidence |
+|---|---|---|
+| Σ of first *n* odd numbers = *n*² | `formally_verified` | induction + normalisation + `omega`, kernel-accepted; equivalent to the seeded theorem |
+| (n+1)² = n² + 2n + 1 | `formally_verified` | `simp_omega` strategy, kernel-accepted |
+| 2·n = n + n | `formally_verified` | `omega`, kernel-accepted |
+| n ≤ n² + 1 | `formally_verified` | structural induction, kernel-accepted |
+| n² + n + 41 is prime for all n | `refuted` | witness n = 40; kernel-checked `evalB … = some false` certificate |
+| 6 ∣ n³ − n | `inconclusive` | no proof in 6 bounded attempts; no counterexample in 0..=200 |
+
+Benchmark suite (`athanor bench`): **8/8 formalised, 5 kernel-verified,
+2 kernel-refuted, 1 inconclusive**, no regression versus the previous run.
+
+These are not scripted displays: the generated Lean files are in
+`artifacts/verification/` and every verdict is the result of compiling them.
+
+## Quick start
+
+Prerequisites: [elan/Lean 4](https://lean-lang.org) and a Rust toolchain.
+
+```bash
+# Trusted core
+lake build
+
+# Orchestrator tests (includes kernel cross-checks)
+cargo test
+
+# End-to-end research run
+cargo run --release -- demo --dir artifacts/knowledge --lean-root .
+
+# Benchmark suite
+cargo run --release -- bench --out benchmarks --lean-root .
+
+# Graph inspection
+cargo run --release -- status --dir artifacts/knowledge
+cargo run --release -- query related conj:odd-sum-square --dir artifacts/knowledge
+cargo run --release -- integrity --dir artifacts/knowledge
+```
+
+## Trust boundary (the part that matters)
+
+A generated proof is accepted only if all of the following hold
+(`rust/orchestrator/src/lean.rs`):
+
+1. the generated source contains **no banned token** — `sorry`, `admit`,
+   `axiom`, `unsafe`, `implemented_by`, `extern`, `native_decide`, `opaque`;
+2. `lean` exits with code 0;
+3. `#print axioms` **is present** for the generated theorem;
+4. the reported axiom set is a subset of the policy read from the trusted
+   Lean CLI (`propext`, `Classical.choice`, `Quot.sound`).
+
+Rejection reasons are recorded verbatim. A missing axiom report rejects the
+proof (silence is not acceptance). The exact source, its FNV-1a label,
+duration, exit code, axioms and diagnostics are persisted with the node.
+
+The computational bridge is itself proved: `Athanor.Logic.evalB_correct`
+states, in the kernel, that a `true` verdict implies the formula holds and a
+`false` verdict implies it fails. Therefore a bounded enumerator can only
+confirm instances or produce genuine counterexamples — never prove a universal
+statement, because `evalB` returns `none` for unbounded quantifiers.
+
+## Epistemic statuses
+
+`proposed`, `formalized`, `under_investigation`, `experimentally_supported`,
+`proof_attempted`, `formally_verified`, `refuted`, `inconclusive`, `open`,
+`axiom_dependent`.
+
+Kernel-proved invariants (see `Athanor/Core/Epistemic.lean`):
+
+* experimental support can never transition directly to formal verification;
+* an unformalised proposal cannot become verified;
+* verification is reachable only from a proof attempt (or re-verification of
+  an axiom-dependent theorem);
+* refutation is terminal;
+* a failed proof search is not a refutation.
+
+The store additionally refuses `formally_verified` without a formal statement
+**and** a proof artifact, and integrity checking rejects broken revision
+chains, dangling edges, dependency cycles and duplicate statements.
+
+## Repository map
+
+```
+Athanor/                    trusted Lean core
+  Core/Epistemic.lean       statuses, transition relation, proved invariants
+  Core/Signature.lean       typed statements, checked `advance`
+  Logic/Formula.lean        term/formula language, evalB, soundness proofs
+  Verification/Trust.lean   axiom policy, forbidden tokens, provenance
+  Examples/Foundation.lean  genuine theorems (odd sums, 41 prime, 1681 composite)
+  CLI.lean                  emits epistemic table + policy as JSON
+rust/orchestrator/          PROMETHEUS, ERIS, ARCHIMEDES, DAEDALUS, JANUS, HERMES
+python/integrations/        provider-independent AI adapter (deterministic fallback)
+benchmarks/                 versioned problem suite and results
+docs/                       architecture, epistemics, roadmap, engineering report
+```
+
+## Subsystem status
+
+| Subsystem | Status |
+|---|---|
+| Lean core: epistemic model + proved invariants | IMPLEMENTED, COMPILED, FORMALLY VERIFIED, TESTED |
+| `evalB_correct` (evaluator soundness) | IMPLEMENTED, COMPILED, FORMALLY VERIFIED |
+| Knowledge graph: persistence, revisions, queries, integrity | IMPLEMENTED, TESTED |
+| Transition-table parity Lean ↔ Rust | IMPLEMENTED, TESTED |
+| PROMETHEUS: 6 deterministic generators | IMPLEMENTED, TESTED |
+| ERIS: exhaustive/random search, shrinking, Lean certificates | IMPLEMENTED, TESTED (kernel-accepted certificate) |
+| ARCHIMEDES: tactic portfolio, attempt records, minimisation | IMPLEMENTED, TESTED |
+| Lean verifier: token scan, kernel run, axiom policy | IMPLEMENTED, TESTED |
+| DAEDALUS: 4 exact experiments with seeds/environment | IMPLEMENTED, TESTED |
+| JANUS: strategy statistics, ranking, regression detection | IMPLEMENTED, TESTED |
+| HERMES: Markdown + JSON reports bound to artifacts | IMPLEMENTED, TESTED |
+| Benchmarks: 8 problems, metrics, regression gate | IMPLEMENTED, EXECUTED |
+| AI provider layer | PARTIALLY IMPLEMENTED (no provider configured; deterministic fallback) |
+| Julia numerical experiments | BLOCKED (Julia not installed) |
+| Prolog relational search | BLOCKED (SWI-Prolog not installed) |
+| Learned proof search / lemma synthesis | PLANNED (fixed portfolio only) |
+| Multi-agent research | PLANNED (single-process pipeline first) |
+
+## Honest limitations
+
+* No Mathlib. The toolchain provides Lean core + Std only; there is no `ring`,
+  `norm_num`, `linarith` or `Nat.Prime`. ATHANOR defines its own primality
+  predicate and proves the executable test equivalent to it.
+* `omega` is linear; nonlinear goals require explicit normalisation strategies
+  or fail (recorded as `inconclusive`).
+* The proof portfolio is bounded and fixed. Failure is never interpreted as
+  falsity.
+* Bounded search is bounded; the reports say so explicitly.
+* No literature review is performed, so **no novelty is claimed**.
+* The FNV-1a artifact label is a change detector, not a cryptographic digest.
+
+## Documentation
+
+* [Architecture](docs/ARCHITECTURE.md)
+* [Epistemic model](docs/EPISTEMICS.md)
+* [Trust model](docs/TRUST.md)
+* [Roadmap M0–M12](docs/ROADMAP.md)
+* [Engineering report (this build)](docs/ENGINEERING_REPORT.md)
+
+## License
+
+MIT. See [LICENSE](LICENSE).

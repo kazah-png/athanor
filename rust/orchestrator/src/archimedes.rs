@@ -1,0 +1,330 @@
+//! ARCHIMEDES — automated proof laboratory (bounded tactic portfolio).
+//!
+//! The strategy space is explicit, generic and auditable: introduction,
+//! linear arithmetic, definitional unfolding, algebraic normalisation, and
+//! structural induction followed by normalisation. Strategies are *not*
+//! keyed to specific theorem statements. A theorem is accepted only when the
+//! Lean kernel accepts the generated script under the trust policy.
+//!
+//! Failure is a first-class outcome: every attempt is preserved with its
+//! diagnostics so that JANUS can analyse which strategies fail and why.
+
+use crate::conjecture::Conjecture;
+use crate::json::Json;
+use crate::lean::{ProofRequest, VerificationReport, Verifier};
+use std::time::Instant;
+
+#[derive(Clone, Debug)]
+pub struct Strategy {
+    pub name: &'static str,
+    pub script: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct ProofAttempt {
+    pub strategy: String,
+    pub accepted: bool,
+    pub duration_ms: u128,
+    pub reason: Option<String>,
+    pub axioms: Vec<String>,
+    pub source_path: String,
+    pub script: String,
+}
+
+impl ProofAttempt {
+    pub fn to_json(&self) -> Json {
+        Json::obj()
+            .with("strategy", Json::str(&self.strategy))
+            .with("accepted", Json::bool(self.accepted))
+            .with("duration_ms", Json::int(self.duration_ms as i128))
+            .with(
+                "reason",
+                self.reason.as_ref().map(Json::str).unwrap_or(Json::Null),
+            )
+            .with("axioms", Json::arr(self.axioms.iter().map(Json::str)))
+            .with("source_path", Json::str(&self.source_path))
+            .with("script", Json::str(&self.script))
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct ProofSearch {
+    pub attempts: Vec<ProofAttempt>,
+    pub verified: bool,
+    pub winner: Option<usize>,
+    pub total_ms: u128,
+    pub minimized_script: Option<String>,
+}
+
+impl ProofSearch {
+    pub fn to_json(&self) -> Json {
+        Json::obj()
+            .with("verified", Json::bool(self.verified))
+            .with(
+                "winner_strategy",
+                self.winner
+                    .and_then(|i| self.attempts.get(i))
+                    .map(|a| Json::str(&a.strategy))
+                    .unwrap_or(Json::Null),
+            )
+            .with("total_ms", Json::int(self.total_ms as i128))
+            .with(
+                "attempts",
+                Json::arr(self.attempts.iter().map(|a| a.to_json())),
+            )
+            .with(
+                "minimized_script",
+                self.minimized_script
+                    .as_ref()
+                    .map(Json::str)
+                    .unwrap_or(Json::Null),
+            )
+    }
+}
+
+/// Extract the first binder name of a universally quantified statement.
+fn first_binder(statement: &str) -> String {
+    if let Some(pos) = statement.find('∀') {
+        let rest = &statement[pos + '∀'.len_utf8()..];
+        let name: String = rest
+            .trim_start()
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '\'')
+            .collect();
+        if !name.is_empty() {
+            return name;
+        }
+    }
+    "n".into()
+}
+
+const NORMALIZE: &str =
+    "simp only [Nat.mul_add, Nat.add_mul, Nat.mul_succ, Nat.mul_one, Nat.one_mul] at *";
+
+/// The generic strategy portfolio, filtered by statement shape and ordered so
+/// that generator hints are tried first.
+pub fn strategies_for(statement: &str, hints: &[String]) -> Vec<Strategy> {
+    let v = first_binder(statement);
+    let universally_quantified = statement.contains('∀');
+    let existential = statement.contains('∃');
+
+    let mut all: Vec<Strategy> = Vec::new();
+    if existential {
+        for w in 0u32..3 {
+            all.push(Strategy {
+                name: match w {
+                    0 => "exists_witness_0",
+                    1 => "exists_witness_1",
+                    _ => "exists_witness_2",
+                },
+                script: format!("refine ⟨{w}, ?_⟩\ndecide"),
+            });
+        }
+    }
+    all.push(Strategy {
+        name: "decide",
+        script: "decide".into(),
+    });
+    all.push(Strategy {
+        name: "rfl",
+        script: "rfl".into(),
+    });
+    if universally_quantified {
+        all.push(Strategy {
+            name: "omega",
+            script: format!("intro {v}\nomega"),
+        });
+        all.push(Strategy {
+            name: "simp",
+            script: format!("intro {v}\nsimp"),
+        });
+        all.push(Strategy {
+            name: "simp_omega",
+            script: format!("intro {v}\n{NORMALIZE}\nomega"),
+        });
+        all.push(Strategy {
+            name: "ring_norm_omega",
+            script: format!(
+                "intro {v}\nsimp only [Nat.mul_add, Nat.add_mul, Nat.mul_succ, Nat.mul_one,\n\
+                 Nat.one_mul, Nat.mul_comm, Nat.mul_left_comm, Nat.mul_assoc] at *\nomega"
+            ),
+        });
+        all.push(Strategy {
+            name: "induction_simp_omega",
+            script: format!(
+                "intro {v}\n\
+                 induction {v} with\n\
+                 | zero => simp\n\
+                 | succ k ih =>\n\
+                 \x20 simp [List.range_succ, List.sum_append, Nat.mul_add, Nat.add_mul,\n\
+                 \x20       Nat.mul_succ, Nat.one_mul] at *\n\
+                 \x20 omega"
+            ),
+        });
+        all.push(Strategy {
+            name: "induction_simp_all_omega",
+            script: format!(
+                "intro {v}\n\
+                 induction {v} with\n\
+                 | zero => decide\n\
+                 | succ k ih =>\n\
+                 \x20 simp_all only [Nat.mul_add, Nat.add_mul, Nat.mul_succ, Nat.one_mul,\n\
+                 \x20       Nat.mul_one]\n\
+                 \x20 omega"
+            ),
+        });
+    }
+
+    // Stable sort: hinted strategies first (in hint order), then the rest.
+    let mut ordered = Vec::new();
+    for hint in hints {
+        if let Some(pos) = all.iter().position(|s| s.name == hint.as_str()) {
+            ordered.push(all.remove(pos));
+        }
+    }
+    ordered.extend(all);
+    ordered
+}
+
+/// Run the portfolio until a strategy is accepted or the attempt budget is
+/// exhausted.
+pub fn search_statement(
+    verifier: &Verifier,
+    id: &str,
+    statement: &str,
+    hints: &[String],
+    max_attempts: usize,
+) -> ProofSearch {
+    let started = Instant::now();
+    let strategies = strategies_for(statement, hints);
+    let mut attempts = Vec::new();
+    let mut winner = None;
+    for (i, strategy) in strategies.into_iter().take(max_attempts).enumerate() {
+        let name = format!("athanor_probe_{}_{}", sanitize(id), i);
+        let req = ProofRequest {
+            theorem_name: name,
+            statement: statement.to_string(),
+            script: strategy.script.clone(),
+        };
+        let report: VerificationReport = match verifier.verify(&req) {
+            Ok(r) => r,
+            Err(e) => {
+                attempts.push(ProofAttempt {
+                    strategy: strategy.name.to_string(),
+                    accepted: false,
+                    duration_ms: 0,
+                    reason: Some(format!("verifier error: {e}")),
+                    axioms: Vec::new(),
+                    source_path: String::new(),
+                    script: strategy.script,
+                });
+                continue;
+            }
+        };
+        attempts.push(ProofAttempt {
+            strategy: strategy.name.to_string(),
+            accepted: report.accepted,
+            duration_ms: report.duration_ms,
+            reason: report.rejected_reason.clone(),
+            axioms: report.axioms.clone(),
+            source_path: report.source_path.clone(),
+            script: strategy.script.clone(),
+        });
+        if report.accepted {
+            winner = Some(attempts.len() - 1);
+            break;
+        }
+    }
+    let minimized_script = winner.map(|i| {
+        minimize_script(
+            verifier,
+            statement,
+            &attempts[i].script,
+            &format!("athanor_min_{}", sanitize(id)),
+        )
+    });
+    ProofSearch {
+        attempts,
+        verified: winner.is_some(),
+        winner,
+        total_ms: started.elapsed().as_millis(),
+        minimized_script,
+    }
+}
+
+/// Convenience wrapper for a full conjecture record.
+pub fn search(verifier: &Verifier, conjecture: &Conjecture, max_attempts: usize) -> ProofSearch {
+    search_statement(
+        verifier,
+        &conjecture.id,
+        &conjecture.lean_statement,
+        &conjecture.proof_hints,
+        max_attempts,
+    )
+}
+
+/// Greedy line-deletion minimisation: a line is removed if the kernel still
+/// accepts the proof without it. Every candidate is re-verified; nothing is
+/// assumed.
+pub fn minimize_script(verifier: &Verifier, statement: &str, script: &str, name: &str) -> String {
+    let mut lines: Vec<String> = script.lines().map(|s| s.to_string()).collect();
+    let mut i = 0;
+    let mut checks = 0;
+    while i < lines.len() && checks < 6 {
+        let mut candidate = lines.clone();
+        candidate.remove(i);
+        if candidate.is_empty() {
+            break;
+        }
+        let req = ProofRequest {
+            theorem_name: format!("{name}_{i}"),
+            statement: statement.to_string(),
+            script: candidate.join("\n"),
+        };
+        checks += 1;
+        if let Ok(report) = verifier.verify(&req) {
+            if report.accepted {
+                lines = candidate;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    lines.join("\n")
+}
+
+fn sanitize(s: &str) -> String {
+    s.chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hints_come_first_and_are_unique() {
+        let s = strategies_for("∀ n : Nat, n = n", &["omega".into(), "decide".into()]);
+        assert_eq!(s[0].name, "omega");
+        assert_eq!(s[1].name, "decide");
+        let names: Vec<_> = s.iter().map(|x| x.name).collect();
+        let mut dedup = names.clone();
+        dedup.dedup();
+        assert_eq!(names, dedup);
+    }
+
+    #[test]
+    fn existential_strategies_are_scoped() {
+        let s = strategies_for("∃ n : Nat, n = 0", &[]);
+        assert!(s.iter().any(|x| x.name == "exists_witness_0"));
+        let t = strategies_for("∀ n : Nat, n = n", &[]);
+        assert!(!t.iter().any(|x| x.name == "exists_witness_0"));
+    }
+
+    #[test]
+    fn binder_extraction() {
+        assert_eq!(first_binder("∀ k : Nat, k = k"), "k");
+        assert_eq!(first_binder("True"), "n");
+    }
+}

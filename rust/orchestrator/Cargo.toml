@@ -1,0 +1,17 @@
+[package]
+name = "athanor"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+description = "ATHANOR — autonomous mathematical discovery infrastructure (orchestrator)"
+license = "MIT"
+readme = "../../README.md"
+
+[[bin]]
+name = "athanor"
+path = "src/main.rs"
+
+[lib]
+name = "athanor"
+path = "src/lib.rs"
+

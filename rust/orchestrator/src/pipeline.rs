@@ -1,0 +1,830 @@
+//! The knowledge compiler: connects generation, falsification, proof search,
+//! kernel verification, persistence and reporting.
+//!
+//! Invariants enforced here:
+//! * a status is only advanced through legal transitions (validated by the
+//!   store, whose table is cross-checked against Lean);
+//! * a conjecture is marked `formally_verified` only with an accepted kernel
+//!   report attached;
+//! * a conjecture is marked `refuted` only when the counterexample certificate
+//!   was accepted by the kernel;
+//! * every other outcome stays explicitly `inconclusive` or
+//!   `experimentally_supported`.
+
+use crate::archimedes;
+use crate::conjecture::{self, Conjecture};
+use crate::daedalus;
+use crate::eris::{Eris, SearchOutcome};
+use crate::hermes;
+use crate::janus;
+use crate::json::Json;
+use crate::lean::{Toolchain, Verifier};
+use crate::model::{Domain, Edge, Kind, Node, Relation, Status};
+use crate::store::{now_utc, Store, StoreError};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+pub struct PipelineConfig {
+    pub store_dir: PathBuf,
+    pub artifact_dir: PathBuf,
+    pub lean_root: Option<PathBuf>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    Verified,
+    Refuted,
+    Inconclusive,
+    Unformalized,
+    Skipped,
+}
+
+impl Outcome {
+    pub fn tag(self) -> &'static str {
+        match self {
+            Outcome::Verified => "verified",
+            Outcome::Refuted => "refuted",
+            Outcome::Inconclusive => "inconclusive",
+            Outcome::Unformalized => "unformalized",
+            Outcome::Skipped => "skipped",
+        }
+    }
+}
+
+pub struct ConjectureResult {
+    pub id: String,
+    pub outcome: Outcome,
+    pub detail: String,
+}
+
+pub struct RunSummary {
+    pub run_id: String,
+    pub results: Vec<ConjectureResult>,
+    pub integrity_issues: Vec<String>,
+    pub report_markdown: PathBuf,
+    pub report_json: PathBuf,
+    pub lean_version: String,
+}
+
+impl RunSummary {
+    pub fn count(&self, outcome: Outcome) -> i128 {
+        self.results.iter().filter(|r| r.outcome == outcome).count() as i128
+    }
+
+    pub fn metrics(&self) -> Json {
+        Json::obj()
+            .with("generated", Json::int(self.results.len() as i128))
+            .with("verified", Json::int(self.count(Outcome::Verified)))
+            .with("refuted", Json::int(self.count(Outcome::Refuted)))
+            .with("inconclusive", Json::int(self.count(Outcome::Inconclusive)))
+            .with("unformalized", Json::int(self.count(Outcome::Unformalized)))
+            .with("skipped", Json::int(self.count(Outcome::Skipped)))
+    }
+
+    pub fn to_json(&self) -> Json {
+        Json::obj()
+            .with("run_id", Json::str(&self.run_id))
+            .with("metrics", self.metrics())
+            .with(
+                "results",
+                Json::arr(self.results.iter().map(|r| {
+                    Json::obj()
+                        .with("id", Json::str(&r.id))
+                        .with("outcome", Json::str(r.outcome.tag()))
+                        .with("detail", Json::str(&r.detail))
+                })),
+            )
+            .with(
+                "integrity_issues",
+                Json::arr(self.integrity_issues.iter().map(Json::str)),
+            )
+            .with(
+                "report_markdown",
+                Json::str(self.report_markdown.display().to_string()),
+            )
+            .with(
+                "report_json",
+                Json::str(self.report_json.display().to_string()),
+            )
+            .with("lean_version", Json::str(&self.lean_version))
+    }
+}
+
+fn ensure(store: &mut Store, node: Node, note: &str) -> Result<(), StoreError> {
+    if store.node(&node.id).is_some() {
+        return Ok(());
+    }
+    let status = node.status;
+    let mut node = node;
+    node.revisions.push(crate::model::Revision {
+        at: now_utc(),
+        from: None,
+        to: status,
+        note: note.to_string(),
+        actor: "athanor.seed".into(),
+    });
+    store.add_node(node)
+}
+
+/// Register the foundational verified results and definitions, idempotently.
+#[allow(clippy::type_complexity)]
+pub fn seed_foundations(store: &mut Store) -> Result<(), StoreError> {
+    ensure(
+        store,
+        Node::new(
+            "def:is-prime",
+            Kind::Definition,
+            "Mathematical primality",
+            "n ≥ 2 and no divisor in [2, n).",
+            "Athanor/Logic/Formula.lean",
+            &now_utc(),
+        )
+        .with_domain(Domain::NumberTheory)
+        .with_lean("Athanor.Logic.IsPrime : Nat → Prop")
+        .with_status(Status::Formalized),
+        "definition of IsPrime",
+    )?;
+    ensure(
+        store,
+        Node::new(
+            "def:is-prime-test",
+            Kind::Definition,
+            "Executable primality test",
+            "Trial division test `isPrimeB`, proved equivalent to `IsPrime`.",
+            "Athanor/Logic/Formula.lean",
+            &now_utc(),
+        )
+        .with_domain(Domain::NumberTheory)
+        .with_lean("Athanor.Logic.isPrimeB : Nat → Bool")
+        .with_status(Status::Formalized),
+        "definition of isPrimeB",
+    )?;
+    ensure(
+        store,
+        Node::new(
+            "ax:classical-choice",
+            Kind::Axiom,
+            "Classical choice",
+            "The standard Lean axiom Classical.choice; recorded, never hidden.",
+            "Lean core",
+            &now_utc(),
+        )
+        .with_domain(Domain::Logic)
+        .with_lean("Classical.choice : Nonempty α → α")
+        .with_status(Status::Formalized),
+        "recorded axiom",
+    )?;
+
+    let verified: [(&str, &str, &str, &str, &[&str], &str); 5] = [
+        (
+            "thm:eval-b-correct",
+            "evalB soundness bridge",
+            "If the computational evaluator returns true the formula holds; if it returns false the formula fails.",
+            "∀ (f : Athanor.Logic.Formula) (env : Nat → Nat), (Athanor.Logic.evalB f env = some true → Athanor.Logic.holds f env) ∧ (Athanor.Logic.evalB f env = some false → ¬ Athanor.Logic.holds f env)",
+            &["propext", "Quot.sound"],
+            "Athanor.Logic.evalB_correct",
+        ),
+        (
+            "thm:sum-first-odds",
+            "Sum of the first n odd numbers",
+            "2 * Σ_{i<n} i + n = n².",
+            "∀ n : Nat, 2 * (List.range n).sum + n = n * n",
+            &["propext", "Quot.sound"],
+            "Athanor.Examples.sum_first_n_odds",
+        ),
+        (
+            "thm:window-check-sound",
+            "Bounded checks lift to windows",
+            "If every point of a finite window satisfies a decidable predicate, the predicate holds throughout the window.",
+            "∀ (p : Nat → Bool) (lo n : Nat), (List.range n).all (fun i => p (lo + i)) = true → ∀ k, lo ≤ k → k < lo + n → p k = true",
+            &["propext", "Quot.sound"],
+            "Athanor.Examples.window_check_sound",
+        ),
+        (
+            "thm:prime-41",
+            "41 is prime",
+            "Kernel-checked instance of the primality predicate.",
+            "Athanor.Logic.IsPrime 41",
+            &["propext", "Quot.sound"],
+            "Athanor.Examples.prime_41",
+        ),
+        (
+            "thm:not-prime-1681",
+            "1681 is composite",
+            "41² = 1681 is not prime.",
+            "¬ Athanor.Logic.IsPrime 1681",
+            &["propext", "Quot.sound"],
+            "Athanor.Examples.not_prime_1681",
+        ),
+    ];
+    for (id, title, statement, lean, axioms, proof_name) in verified {
+        ensure(
+            store,
+            Node::new(
+                id,
+                Kind::Theorem,
+                title,
+                statement,
+                "Athanor/Examples/Foundation.lean",
+                &now_utc(),
+            )
+            .with_domain(if id.contains("1681") || id.contains("prime") {
+                Domain::NumberTheory
+            } else {
+                Domain::Logic
+            })
+            .with_lean(lean)
+            .with_status(Status::FormallyVerified)
+            .with_meta("axioms", Json::arr(axioms.iter().map(|a| Json::str(*a))))
+            .with_meta("proof_name", Json::str(proof_name))
+            .with_meta("trusted_file", Json::bool(true)),
+            "kernel-verified foundation",
+        )?;
+        if let Some(node) = store.node_mut(id) {
+            let artifact = "Athanor/Examples/Foundation.lean".to_string();
+            if !node.artifacts.contains(&artifact) {
+                node.artifacts.push(artifact);
+            }
+        }
+    }
+
+    let edges = [
+        (
+            "thm:eval-b-correct",
+            "def:is-prime-test",
+            Relation::UsesDefinition,
+        ),
+        (
+            "thm:eval-b-correct",
+            "def:is-prime",
+            Relation::UsesDefinition,
+        ),
+        ("thm:prime-41", "def:is-prime", Relation::UsesDefinition),
+        (
+            "thm:not-prime-1681",
+            "def:is-prime",
+            Relation::UsesDefinition,
+        ),
+        (
+            "thm:not-prime-1681",
+            "def:is-prime-test",
+            Relation::UsesDefinition,
+        ),
+    ];
+    for (from, to, relation) in edges {
+        store.add_edge(Edge::new(from, to, relation))?;
+    }
+    store.save()?;
+    Ok(())
+}
+
+fn process_conjecture(
+    store: &mut Store,
+    verifier: &Verifier,
+    c: &Conjecture,
+    run_dir: &Path,
+) -> Result<(ConjectureResult, Option<archimedes::ProofSearch>), StoreError> {
+    if store.node(&c.id).is_some() {
+        return Ok((
+            ConjectureResult {
+                id: c.id.clone(),
+                outcome: Outcome::Skipped,
+                detail: "already present in the knowledge graph".into(),
+            },
+            None,
+        ));
+    }
+    let now = now_utc();
+    store.add_node(
+        Node::new(
+            c.id.clone(),
+            Kind::Conjecture,
+            c.title.clone(),
+            c.statement.clone(),
+            format!("prometheus:{}", c.generator),
+            &now,
+        )
+        .with_domain(c.domain)
+        .with_lean(c.lean_statement.clone())
+        .with_meta("rationale", Json::str(&c.rationale))
+        .with_meta("generator", Json::str(&c.generator))
+        .with_meta(
+            "data_check",
+            c.data_check
+                .as_ref()
+                .map(|d| d.to_json())
+                .unwrap_or(Json::Null),
+        )
+        .with_meta("conjecture", c.to_json()),
+    )?;
+
+    // Knowledge compiler: the formal statement must elaborate before any
+    // search is undertaken.
+    let check = verifier
+        .check_prop(&c.lean_statement, &format!("claim_{}", sanitize(&c.id)))
+        .map_err(|e| StoreError::Corrupt(format!("verifier unavailable: {e}")))?;
+    let node = store.node_mut(&c.id).unwrap();
+    node.metadata
+        .insert("formalization".into(), check.to_json());
+    if !check.accepted {
+        return Ok((
+            ConjectureResult {
+                id: c.id.clone(),
+                outcome: Outcome::Unformalized,
+                detail: check
+                    .rejected_reason
+                    .unwrap_or_else(|| "statement did not elaborate".into()),
+            },
+            None,
+        ));
+    }
+    store.set_status(
+        &c.id,
+        Status::Formalized,
+        "formal statement elaborated",
+        "athanor.compiler",
+    )?;
+    store.set_status(
+        &c.id,
+        Status::UnderInvestigation,
+        "falsification search opened",
+        "athanor.eris",
+    )?;
+
+    let search = match (&c.body, &c.space) {
+        (Some(body), Some(space)) => Eris::exhaustive(body, space, 3_000_000),
+        // Statements outside the formula language (e.g. involving `List.sum`)
+        // cannot be searched instance-by-instance, but an exact-arithmetic
+        // data check over a recorded window is still computational *support*,
+        // not proof. It unlocks the proof search without upgrading the status
+        // beyond `experimentally_supported` on its own.
+        _ => match &c.data_check {
+            Some(dc) if dc.failures.is_empty() && dc.checked > 0 => {
+                SearchOutcome::NoCounterexample {
+                    examined: dc.checked,
+                    space: format!("exact data check `{}`", dc.name),
+                    undecided_instances: 0,
+                }
+            }
+            _ => SearchOutcome::Undecided {
+                reason: "no executable body for bounded search".into(),
+            },
+        },
+    };
+    let search_json = match &c.body {
+        Some(body) => search.to_json(body),
+        None => search.to_json(&crate::formula::Formula::Tru),
+    };
+    store
+        .node_mut(&c.id)
+        .unwrap()
+        .metadata
+        .insert("search".into(), search_json);
+
+    match search {
+        SearchOutcome::Counterexample(ce) => {
+            let body = c.body.as_ref().unwrap();
+            let cert_name = format!("refute_{}", sanitize(&c.id));
+            let req = Eris::certificate_request(body, &ce, &cert_name);
+            let report = verifier
+                .verify(&req)
+                .map_err(|e| StoreError::Corrupt(format!("verifier unavailable: {e}")))?;
+            store
+                .node_mut(&c.id)
+                .unwrap()
+                .metadata
+                .insert("refutation_certificate".into(), report.to_json());
+            if !report.accepted {
+                store.set_status(
+                    &c.id,
+                    Status::Inconclusive,
+                    "counterexample found but kernel certificate rejected; not claimed as refutation",
+                    "athanor.eris",
+                )?;
+                return Ok((
+                    ConjectureResult {
+                        id: c.id.clone(),
+                        outcome: Outcome::Inconclusive,
+                        detail: format!(
+                            "computational witness at {:?} rejected by kernel: {:?}",
+                            ce.env, report.rejected_reason
+                        ),
+                    },
+                    None,
+                ));
+            }
+            store.set_status(
+                &c.id,
+                Status::Refuted,
+                "kernel-checked counterexample certificate accepted",
+                "athanor.eris",
+            )?;
+            let ce_id = format!("ce:{}", c.id);
+            if store.node(&ce_id).is_none() {
+                store.add_node(
+                    Node::new(
+                        ce_id.clone(),
+                        Kind::Counterexample,
+                        format!("Counterexample to {}", c.title),
+                        format!(
+                            "Witness {:?} violates the statement; evaluator returned false.",
+                            ce.env
+                        ),
+                        "eris",
+                        &now_utc(),
+                    )
+                    .with_domain(c.domain)
+                    .with_meta(
+                        "witness",
+                        Json::arr(ce.env.iter().map(|v| Json::int(*v as i128))),
+                    )
+                    .with_meta(
+                        "trace",
+                        Json::arr(ce.trace.iter().map(|t| {
+                            Json::obj()
+                                .with("label", Json::str(&t.label))
+                                .with("detail", Json::str(&t.detail))
+                        })),
+                    )
+                    .with_meta("shrink_steps", Json::int(ce.shrink_steps as i128))
+                    .with_meta("seed", Json::int(ce.seed as i128))
+                    .with_meta("lean_verified", Json::bool(true)),
+                )?;
+            }
+            store.add_edge(Edge::new(&ce_id, &c.id, Relation::Refutes))?;
+
+            let thm_id = format!("thm:{}-refutation", c.id);
+            if store.node(&thm_id).is_none() {
+                let mut n = Node::new(
+                    thm_id.clone(),
+                    Kind::Theorem,
+                    format!("Refutation certificate for {}", c.id),
+                    format!(
+                        "The evaluator returns false on the witness: `{}`",
+                        req.statement
+                    ),
+                    report.source_path.clone(),
+                    &now_utc(),
+                )
+                .with_domain(c.domain)
+                .with_lean(req.statement.clone())
+                .with_status(Status::FormallyVerified)
+                .with_meta("proof_name", Json::str(&req.theorem_name))
+                .with_meta("axioms", Json::arr(report.axioms.iter().map(Json::str)))
+                .with_meta("verification", report.to_json());
+                n.artifacts.push(report.source_path.clone());
+                n.revisions.push(crate::model::Revision {
+                    at: now_utc(),
+                    from: None,
+                    to: Status::FormallyVerified,
+                    note: "kernel accepted the counterexample certificate".into(),
+                    actor: "athanor.verification".into(),
+                });
+                store.add_node(n)?;
+            }
+            store.add_edge(Edge::new(&thm_id, &c.id, Relation::Refutes))?;
+            store.add_edge(Edge::new(&thm_id, &ce_id, Relation::DerivedFrom))?;
+            if contains_prime(body) {
+                store.add_edge(Edge::new(
+                    &thm_id,
+                    "def:is-prime-test",
+                    Relation::UsesDefinition,
+                ))?;
+                store.add_edge(Edge::new(&thm_id, "def:is-prime", Relation::UsesDefinition))?;
+            }
+            let _ = run_dir;
+            Ok((
+                ConjectureResult {
+                    id: c.id.clone(),
+                    outcome: Outcome::Refuted,
+                    detail: format!(
+                        "witness {:?}; certificate {} (axioms {:?})",
+                        ce.env, report.source_path, report.axioms
+                    ),
+                },
+                None,
+            ))
+        }
+        SearchOutcome::NoCounterexample {
+            examined,
+            ref space,
+            ..
+        } => {
+            store.set_status(
+                &c.id,
+                Status::ExperimentallySupported,
+                &format!("no counterexample in window {space} ({examined} instances)"),
+                "athanor.eris",
+            )?;
+            let proof = archimedes::search(verifier, c, 6);
+            store
+                .node_mut(&c.id)
+                .unwrap()
+                .metadata
+                .insert("proof_search".into(), proof.to_json());
+            if proof.verified {
+                store.set_status(
+                    &c.id,
+                    Status::ProofAttempted,
+                    "portfolio found a kernel-accepted script",
+                    "athanor.archimedes",
+                )?;
+                let proof_id = format!("proof:{}", c.id);
+                if store.node(&proof_id).is_none() {
+                    let winner = proof
+                        .attempts
+                        .get(proof.winner.unwrap_or(0))
+                        .cloned()
+                        .unwrap();
+                    let mut n = Node::new(
+                        proof_id.clone(),
+                        Kind::Proof,
+                        format!("Proof of {}", c.id),
+                        format!(
+                            "Proof of `{}` by kernel-accepted script (strategy `{}`).",
+                            c.id, winner.strategy
+                        ),
+                        winner.source_path.clone(),
+                        &now_utc(),
+                    )
+                    .with_domain(c.domain)
+                    .with_meta("strategy", Json::str(&winner.strategy))
+                    .with_meta("script", Json::str(&winner.script))
+                    .with_meta("axioms", Json::arr(winner.axioms.iter().map(Json::str)))
+                    .with_meta(
+                        "minimized_script",
+                        proof
+                            .minimized_script
+                            .as_ref()
+                            .map(Json::str)
+                            .unwrap_or(Json::Null),
+                    );
+                    n.artifacts.push(winner.source_path.clone());
+                    store.add_node(n)?;
+                }
+                store.add_edge(Edge::new(&c.id, &proof_id, Relation::ProvenBy))?;
+                store.add_edge(
+                    Edge::new(&proof_id, &c.id, Relation::DerivedFrom)
+                        .with_note("proof artifact is about this conjecture"),
+                )?;
+                if let Some(node) = store.node_mut(&c.id) {
+                    node.artifacts.push(proof_id.clone());
+                }
+                store.set_status(
+                    &c.id,
+                    Status::FormallyVerified,
+                    &format!(
+                        "kernel accepted strategy `{}`",
+                        proof
+                            .winner
+                            .and_then(|i| proof.attempts.get(i))
+                            .map(|a| a.strategy.as_str())
+                            .unwrap_or("?")
+                    ),
+                    "athanor.archimedes",
+                )?;
+                // Independent rediscovery: if the same formal statement is
+                // already established in the graph, record the equivalence.
+                let twin = store
+                    .graph()
+                    .nodes
+                    .iter()
+                    .find(|n| {
+                        n.id != c.id
+                            && n.lean_statement.as_deref() == Some(c.lean_statement.as_str())
+                    })
+                    .map(|n| n.id.clone());
+                if let Some(other) = twin {
+                    store.add_edge(
+                        Edge::new(&c.id, &other, Relation::EquivalentTo)
+                            .with_note("identical formal statement rediscovered independently"),
+                    )?;
+                    store.add_edge(Edge::new(&other, &c.id, Relation::EquivalentTo))?;
+                }
+                store.save()?;
+                Ok((
+                    ConjectureResult {
+                        id: c.id.clone(),
+                        outcome: Outcome::Verified,
+                        detail: format!("proof search: {} attempts", proof.attempts.len()),
+                    },
+                    Some(proof),
+                ))
+            } else {
+                store.set_status(
+                    &c.id,
+                    Status::Inconclusive,
+                    &format!(
+                        "portfolio exhausted after {} attempts",
+                        proof.attempts.len()
+                    ),
+                    "athanor.archimedes",
+                )?;
+                store.save()?;
+                Ok((
+                    ConjectureResult {
+                        id: c.id.clone(),
+                        outcome: Outcome::Inconclusive,
+                        detail: format!(
+                            "no proof in {} bounded attempts; bounded search found no counterexample in {space}",
+                            proof.attempts.len()
+                        ),
+                    },
+                    Some(proof),
+                ))
+            }
+        }
+        SearchOutcome::Undecided { reason } => {
+            store.set_status(
+                &c.id,
+                Status::Inconclusive,
+                &format!("search undecided: {reason}"),
+                "athanor.eris",
+            )?;
+            store.save()?;
+            Ok((
+                ConjectureResult {
+                    id: c.id.clone(),
+                    outcome: Outcome::Inconclusive,
+                    detail: reason,
+                },
+                None,
+            ))
+        }
+    }
+}
+
+fn sanitize(s: &str) -> String {
+    s.chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .collect()
+}
+
+fn contains_prime(f: &crate::formula::Formula) -> bool {
+    use crate::formula::Formula::*;
+    match f {
+        Prime(_) => true,
+        Neg(a) | AllNat { body: a, .. } | ExistsNat { body: a, .. } => contains_prime(a),
+        AllBelow { body, .. } | ExistsBelow { body, .. } => contains_prime(body),
+        Conj(a, b) | Disj(a, b) | Impl(a, b) | Iff(a, b) => contains_prime(a) || contains_prime(b),
+        _ => false,
+    }
+}
+
+pub fn run(config: &PipelineConfig) -> Result<RunSummary, Box<dyn std::error::Error>> {
+    fs::create_dir_all(&config.artifact_dir)?;
+    let mut store = Store::open(&config.store_dir)?;
+    seed_foundations(&mut store)?;
+    let toolchain = Toolchain::detect(config.lean_root.as_deref())?;
+    let lean_version = toolchain.lean_version();
+    let verifier = Verifier::new(toolchain, config.artifact_dir.join("verification"))?;
+
+    let run_id = format!(
+        "run-{}",
+        sanitize(&now_utc().replace('T', "-").replace('Z', ""))
+    );
+    let run_dir = config.artifact_dir.join("runs").join(&run_id);
+    fs::create_dir_all(run_dir.join("experiments"))?;
+    fs::create_dir_all(run_dir.join("conjectures"))?;
+
+    // DAEDALUS: reproducible experiments.
+    let mut experiment_ids = Vec::new();
+    for experiment in daedalus::suite() {
+        let path = run_dir
+            .join("experiments")
+            .join(format!("{}.json", sanitize(&experiment.spec.id)));
+        fs::write(&path, experiment.to_json().to_pretty())?;
+        if store.node(&experiment.spec.id).is_none() {
+            let mut node = Node::new(
+                experiment.spec.id.clone(),
+                Kind::Experiment,
+                experiment.spec.title.clone(),
+                experiment.spec.algorithm.clone(),
+                "daedalus",
+                &experiment.started_at,
+            )
+            .with_domain(Domain::NumberTheory)
+            .with_meta("experiment", experiment.to_json());
+            node.artifacts.push(path.display().to_string());
+            store.add_node(node)?;
+        }
+        experiment_ids.push(experiment.spec.id.clone());
+    }
+    store.save()?;
+
+    // PROMETHEUS → ERIS → ARCHIMEDES → kernel, for every candidate.
+    let mut results = Vec::new();
+    let mut searches = Vec::new();
+    for conj in conjecture::generate_all() {
+        let (result, search) = process_conjecture(&mut store, &verifier, &conj, &run_dir)?;
+        let path = run_dir
+            .join("conjectures")
+            .join(format!("{}.json", sanitize(&conj.id)));
+        fs::write(
+            &path,
+            Json::obj()
+                .with("conjecture", conj.to_json())
+                .with("outcome", Json::str(result.outcome.tag()))
+                .with("detail", Json::str(&result.detail))
+                .to_pretty(),
+        )?;
+        if let Some(s) = search {
+            searches.push(s);
+        }
+        results.push(result);
+    }
+    store.save()?;
+
+    let janus_report = janus::report(&searches);
+    fs::write(run_dir.join("janus.json"), janus_report.to_pretty())?;
+
+    let meta = Json::obj()
+        .with("run_id", Json::str(&run_id))
+        .with("generated_at", Json::str(now_utc()))
+        .with("lean_version", Json::str(&lean_version))
+        .with("policy_source", Json::str(&verifier.policy.source))
+        .with(
+            "experiments",
+            Json::arr(experiment_ids.iter().map(Json::str)),
+        )
+        .with(
+            "metrics",
+            Json::obj()
+                .with("generated", Json::int(results.len() as i128))
+                .with(
+                    "verified",
+                    Json::int(
+                        results
+                            .iter()
+                            .filter(|r| r.outcome == Outcome::Verified)
+                            .count() as i128,
+                    ),
+                )
+                .with(
+                    "refuted",
+                    Json::int(
+                        results
+                            .iter()
+                            .filter(|r| r.outcome == Outcome::Refuted)
+                            .count() as i128,
+                    ),
+                )
+                .with(
+                    "counterexamples",
+                    Json::int(
+                        results
+                            .iter()
+                            .filter(|r| r.outcome == Outcome::Refuted)
+                            .count() as i128,
+                    ),
+                )
+                .with(
+                    "formalized",
+                    Json::int(
+                        results
+                            .iter()
+                            .filter(|r| r.outcome != Outcome::Unformalized)
+                            .count() as i128,
+                    ),
+                )
+                .with(
+                    "inconclusive",
+                    Json::int(
+                        results
+                            .iter()
+                            .filter(|r| r.outcome == Outcome::Inconclusive)
+                            .count() as i128,
+                    ),
+                ),
+        );
+
+    let mut subjects: Vec<String> = results.iter().map(|r| r.id.clone()).collect();
+    for r in &results {
+        if r.outcome == Outcome::Refuted {
+            subjects.push(format!("ce:{}", r.id));
+            subjects.push(format!("thm:{}-refutation", r.id));
+        }
+        if r.outcome == Outcome::Verified {
+            subjects.push(format!("proof:{}", r.id));
+        }
+    }
+
+    let report_md = hermes::research_report(&store, &subjects, &meta);
+    let report_json = hermes::research_report_json(&store, &subjects, &meta);
+    let report_markdown = run_dir.join("report.md");
+    let report_json_path = run_dir.join("report.json");
+    fs::write(&report_markdown, &report_md)?;
+    fs::write(&report_json_path, report_json.to_pretty())?;
+
+    let integrity_issues = store.integrity();
+    store.save()?;
+
+    Ok(RunSummary {
+        run_id,
+        results,
+        integrity_issues,
+        report_markdown,
+        report_json: report_json_path,
+        lean_version,
+    })
+}

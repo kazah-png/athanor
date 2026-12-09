@@ -1,0 +1,51 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Lean toolchain pinned by lean-toolchain
+      - uses: leanprover/lean-action@v1
+
+      - name: Trusted core smoke test
+        run: |
+          lake build
+          ./.lake/build/bin/athanor-cli epistemic-table | head -c 200
+          ./.lake/build/bin/athanor-cli axiom-policy
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Rust formatting
+        run: cargo fmt --all --check
+
+      - name: Rust lints
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Rust tests (unit + kernel integration)
+        run: cargo test --all
+
+      - name: End-to-end research run
+        run: cargo run --release -- demo --dir artifacts/knowledge --artifacts artifacts --lean-root .
+
+      - name: Integrity gate
+        run: cargo run --release -- integrity --dir artifacts/knowledge
+
+      - name: Benchmark regression gate
+        run: cargo run --release -- bench --out benchmarks --lean-root .
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: research-artifacts
+          path: |
+            artifacts/
+            benchmarks/*.json
+          if-no-files-found: warn
