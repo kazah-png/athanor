@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.3.1] — 2026-12-09
+
+### Verification hardening
+- The axiom report must match the theorem’s **fully qualified** name exactly.
+- **Exactly one** axiom report is required. A proof script that prints a
+  plausible forged report now yields “ambiguous axiom report” and is rejected.
+- The number of reports found is recorded in every verification record.
+
+### Robustness
+- JSON parsing enforces a maximum nesting depth (256), preventing stack
+  exhaustion from hostile imports.
+- Lemma applicability now uses **structural subterm matching** over the formula
+  AST, independent of printed variable names, with the old substring check as
+  a fallback for string-only statements.
+
+### Tests
+- 43 unit + 6 integration tests; forged-report and deep-nesting cases added.
+
 ## [0.3.0] — 2026-12-09
 
 ### Lemma-aware proof assembly (M5)

@@ -169,7 +169,7 @@ impl Json {
             pos: 0,
         };
         p.skip_ws();
-        let value = p.value()?;
+        let value = p.value(0)?;
         p.skip_ws();
         if p.pos != p.bytes.len() {
             return Err(p.error("trailing input after JSON value"));
@@ -209,6 +209,9 @@ fn write_escaped(out: &mut String, s: &str) {
     }
     out.push('"');
 }
+
+/// Guard against stack exhaustion from hostile imports.
+pub const MAX_DEPTH: usize = 256;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JsonError {
@@ -270,11 +273,14 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn value(&mut self) -> Result<Json, JsonError> {
+    fn value(&mut self, depth: usize) -> Result<Json, JsonError> {
+        if depth > MAX_DEPTH {
+            return Err(self.error("maximum JSON nesting depth exceeded"));
+        }
         match self.peek() {
             None => Err(self.error("unexpected end of input")),
-            Some(b'{') => self.object(),
-            Some(b'[') => self.array(),
+            Some(b'{') => self.object(depth),
+            Some(b'[') => self.array(depth),
             Some(b'"') => self.string().map(Json::Str),
             Some(b't') => {
                 self.expect("true")?;
@@ -293,7 +299,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn object(&mut self) -> Result<Json, JsonError> {
+    fn object(&mut self, depth: usize) -> Result<Json, JsonError> {
         self.bump(); // {
         let mut map = BTreeMap::new();
         self.skip_ws();
@@ -309,7 +315,7 @@ impl<'a> Parser<'a> {
                 return Err(self.error("expected ':'"));
             }
             self.skip_ws();
-            let value = self.value()?;
+            let value = self.value(depth + 1)?;
             map.insert(key, value);
             self.skip_ws();
             match self.bump() {
@@ -320,7 +326,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn array(&mut self) -> Result<Json, JsonError> {
+    fn array(&mut self, depth: usize) -> Result<Json, JsonError> {
         self.bump(); // [
         let mut items = Vec::new();
         self.skip_ws();
@@ -330,7 +336,7 @@ impl<'a> Parser<'a> {
         }
         loop {
             self.skip_ws();
-            items.push(self.value()?);
+            items.push(self.value(depth + 1)?);
             self.skip_ws();
             match self.bump() {
                 Some(b',') => continue,
@@ -443,6 +449,15 @@ mod tests {
         assert!(Json::parse("{\"a\":1} x").is_err());
         assert!(Json::parse("{\"a\":}").is_err());
         assert!(Json::parse("").is_err());
+    }
+
+    #[test]
+    fn rejects_excessive_nesting() {
+        let deep = format!("{}{}", "[".repeat(300), "]".repeat(300));
+        let err = Json::parse(&deep).unwrap_err();
+        assert!(err.message.contains("nesting"));
+        let ok = format!("{}{}", "[".repeat(50), "]".repeat(50));
+        assert!(Json::parse(&ok).is_ok());
     }
 
     #[test]

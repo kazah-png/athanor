@@ -18,7 +18,8 @@ only fail to produce one.
 
 1. banned-token scan of statement and script passes;
 2. `lean` exits 0 within the timeout;
-3. `#print axioms` output is present for the generated theorem;
+3. exactly one `#print axioms` report is present for the theorem’s fully
+   qualified name (multiple reports are treated as possible tampering);
 4. every reported axiom is in the policy.
 
 Rejections are recorded verbatim. There is no override flag and no fallback
@@ -56,6 +57,7 @@ audit journal of additions, edges and status transitions.
 |---|---|
 | Fabricated proof | only kernel acceptance counts; banned tokens |
 | Hidden `sorry` | token scan plus axiom policy (`sorryAx` never allowed) |
+| Forged axiom report printed by the script | exact full-name match and exactly one report |
 | New axiom introduced | `#print axioms` policy check |
 | Statement weakened silently | statements generated from structured candidates |
 | Timeout hides divergence | timeout reported as rejection |

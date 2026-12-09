@@ -268,7 +268,53 @@ pub fn is_prime_b(n: u128) -> bool {
     true
 }
 
+impl Term {
+    /// Structural occurrence check over terms.
+    pub fn contains(&self, needle: &Term) -> bool {
+        if self == needle {
+            return true;
+        }
+        match self {
+            Term::Add(a, b)
+            | Term::Mul(a, b)
+            | Term::Mod(a, b)
+            | Term::Div(a, b)
+            | Term::Sub(a, b) => a.contains(needle) || b.contains(needle),
+            Term::Pow(a, _) => a.contains(needle),
+            Term::Var(_) | Term::Lit(_) => false,
+        }
+    }
+}
+
 impl Formula {
+    /// Left-hand side of an equation, if this formula is one.
+    pub fn lhs_term(&self) -> Option<&Term> {
+        match self {
+            Formula::Eq(a, _) => Some(a),
+            _ => None,
+        }
+    }
+
+    /// Structural occurrence check for a term anywhere in the formula.
+    pub fn contains_term(&self, needle: &Term) -> bool {
+        match self {
+            Formula::Eq(a, b) | Formula::Le(a, b) | Formula::Lt(a, b) | Formula::Dvd(a, b) => {
+                a.contains(needle) || b.contains(needle)
+            }
+            Formula::Prime(t) => t.contains(needle),
+            Formula::Neg(p) => p.contains_term(needle),
+            Formula::Conj(p, q)
+            | Formula::Disj(p, q)
+            | Formula::Impl(p, q)
+            | Formula::Iff(p, q) => p.contains_term(needle) || q.contains_term(needle),
+            Formula::AllBelow { body, .. }
+            | Formula::ExistsBelow { body, .. }
+            | Formula::AllNat { body, .. }
+            | Formula::ExistsNat { body, .. } => body.contains_term(needle),
+            Formula::Tru | Formula::Fls => false,
+        }
+    }
+
     /// Three-valued evaluation: `None` means undecided (unbounded quantifier
     /// or arithmetic overflow). Mirrors `Athanor.Logic.evalB` exactly,
     /// including short-circuit order.

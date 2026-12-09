@@ -198,3 +198,16 @@ Added after the first public commit:
   generator requested.
 * Benchmarks remain 5 verified / 2 refuted / 1 inconclusive; total time
   175.2 s. Tests: 40 unit + 6 integration; clippy/rustfmt clean.
+
+## R. Continuation v0.3.1 — trust hardening
+
+* Axiom reports must reference the fully qualified theorem name and appear
+  exactly once; forged reports printed by a script are rejected as ambiguous.
+  The report count is persisted.
+* JSON imports are depth-limited (256) to prevent stack exhaustion.
+* Lemma applicability uses structural subterm matching over the AST, so
+  variable names in statements no longer matter; substring matching remains a
+  fallback.
+* End-to-end run unchanged: 5 verified / 1 refuted / 1 inconclusive,
+  integrity OK; corollary still proved by `lemma_injection`.
+* Tests: 43 unit + 6 integration; clippy/rustfmt clean.

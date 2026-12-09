@@ -10,6 +10,7 @@
 //! diagnostics so that JANUS can analyse which strategies fail and why.
 
 use crate::conjecture::Conjecture;
+use crate::formula::Formula;
 use crate::janus::StrategyStat;
 use crate::json::Json;
 use crate::lean::{ProofRequest, VerificationReport, Verifier};
@@ -28,6 +29,8 @@ pub struct Lemma {
     pub id: String,
     pub statement: String,
     pub script: String,
+    /// Structured body, when available, for structural applicability matching.
+    pub body: Option<Formula>,
 }
 
 impl Lemma {
@@ -256,6 +259,7 @@ pub fn strategies_for_with_prior(
     hints: &[String],
     prior: &BTreeMap<String, StrategyStat>,
     lemmas: &[Lemma],
+    target_body: Option<&Formula>,
 ) -> Vec<Strategy> {
     let mut ordered = strategies_for(statement, hints);
     // Lemma-aware assembly: inline applicable verified universal lemmas as a
@@ -263,8 +267,17 @@ pub fn strategies_for_with_prior(
     // of the candidate, so this adds no trust surface.
     let v = first_binder(statement);
     for lemma in lemmas {
-        let Some(lhs) = lemma.lhs() else { continue };
-        if lemma.statement == statement || !statement.contains(&lhs) {
+        let applicable = match (&lemma.body, target_body) {
+            (Some(lb), Some(tb)) => match lb.lhs_term() {
+                Some(lhs) => tb.contains_term(lhs),
+                None => false,
+            },
+            _ => lemma
+                .lhs()
+                .map(|lhs| statement.contains(&lhs))
+                .unwrap_or(false),
+        };
+        if !applicable || lemma.statement == statement {
             continue;
         }
         let indented = lemma
@@ -330,10 +343,14 @@ pub fn search_statement(
         max_attempts,
         &BTreeMap::new(),
         &[],
+        None,
     )
 }
 
 /// Same as [`search_statement`], with an explicit empirical prior.
+// The entry point intentionally exposes every search input explicitly so that
+// call sites record exactly what was searched with.
+#[allow(clippy::too_many_arguments)]
 pub fn search_statement_with_prior(
     verifier: &Verifier,
     id: &str,
@@ -342,10 +359,11 @@ pub fn search_statement_with_prior(
     max_attempts: usize,
     prior: &BTreeMap<String, StrategyStat>,
     lemmas: &[Lemma],
+    target_body: Option<&Formula>,
 ) -> ProofSearch {
     let started = Instant::now();
     let shape = goal_shape(statement);
-    let strategies = strategies_for_with_prior(statement, hints, prior, lemmas);
+    let strategies = strategies_for_with_prior(statement, hints, prior, lemmas, target_body);
     let mut attempts = Vec::new();
     let mut winner = None;
     let mut used_lemmas: Vec<String> = Vec::new();
@@ -495,7 +513,7 @@ mod tests {
                 failure_kinds: BTreeMap::new(),
             },
         );
-        let ordered = strategies_for_with_prior("∀ n : Nat, n = n", &[], &prior, &[]);
+        let ordered = strategies_for_with_prior("∀ n : Nat, n = n", &[], &prior, &[], None);
         let simp_pos = ordered.iter().position(|s| s.name == "simp").unwrap();
         let induction_pos = ordered
             .iter()
@@ -516,6 +534,7 @@ mod tests {
             &["induction_simp_omega".to_string()],
             &prior,
             &[],
+            None,
         );
         assert_eq!(ordered[0].name, "induction_simp_omega");
     }
@@ -539,15 +558,44 @@ mod tests {
 simp only [Nat.mul_add, Nat.add_mul] at *
 omega"
                 .into(),
+            body: None,
         };
         let ordered = strategies_for_with_prior(
             "∀ n : Nat, (n + 1) * (n + 1) + 1 = n * n + 2 * n + 2",
             &["lemma_injection".to_string()],
             &BTreeMap::new(),
             &[lemma],
+            None,
         );
         assert_eq!(ordered[0].name, "lemma_injection");
         assert!(ordered[0].script.contains("-- athanor-lemma:conj:l"));
+    }
+
+    #[test]
+    fn structural_matching_ignores_binder_names() {
+        use crate::formula::{add, eq, lit, mul, var};
+        let lemma_body = eq(
+            mul(add(var(0), lit(1)), add(var(0), lit(1))),
+            add(add(mul(var(0), var(0)), mul(lit(2), var(0))), lit(1)),
+        );
+        let target_body = eq(
+            add(mul(add(var(0), lit(1)), add(var(0), lit(1))), lit(1)),
+            add(add(mul(var(0), var(0)), mul(lit(2), var(0))), lit(2)),
+        );
+        let lemma = Lemma {
+            id: "conj:l".into(),
+            statement: "∀ k : Nat, (k + 1) * (k + 1) = k * k + 2 * k + 1".into(),
+            script: "intro k".into(),
+            body: Some(lemma_body),
+        };
+        let ordered = strategies_for_with_prior(
+            "∀ n : Nat, (n + 1) * (n + 1) + 1 = n * n + 2 * n + 2",
+            &["lemma_injection".to_string()],
+            &BTreeMap::new(),
+            &[lemma],
+            Some(&target_body),
+        );
+        assert_eq!(ordered[0].name, "lemma_injection");
     }
 
     #[test]

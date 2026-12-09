@@ -234,6 +234,8 @@ pub struct VerificationReport {
     pub policy_source: String,
     pub forbidden_hits: Vec<String>,
     pub theorem_name: String,
+    /// Number of axiom reports found for this theorem. Must be exactly one.
+    pub axiom_reports: usize,
 }
 
 impl VerificationReport {
@@ -266,6 +268,7 @@ impl VerificationReport {
                 Json::arr(self.forbidden_hits.iter().map(Json::str)),
             )
             .with("theorem_name", Json::str(&self.theorem_name))
+            .with("axiom_reports", Json::int(self.axiom_reports as i128))
     }
 }
 
@@ -386,6 +389,7 @@ impl Verifier {
             policy_source: self.policy.source.clone(),
             forbidden_hits,
             theorem_name: name.to_string(),
+            axiom_reports: 0,
         })
     }
 
@@ -421,6 +425,7 @@ impl Verifier {
                 policy_source: self.policy.source.clone(),
                 forbidden_hits,
                 theorem_name: req.theorem_name.clone(),
+                axiom_reports: 0,
             });
         }
 
@@ -455,14 +460,21 @@ impl Verifier {
         let combined = format!("{stdout}{stderr}");
         let exit_code = status.map(|s| s.code().unwrap_or(-1));
 
-        let (axioms, axiom_reported) = parse_axioms(&combined, &req.theorem_name);
+        let full_name = format!("Athanor.Generated.{}", req.theorem_name);
+        let report = parse_axioms(&combined, &full_name);
+        let axioms = report.axioms.clone();
         let compiled = exit_code == Some(0) && !timed_out;
         let rejected_reason = if timed_out {
             Some("verification timed out".to_string())
         } else if !compiled {
             Some(format!("Lean rejected the proof (exit {:?})", exit_code))
-        } else if !axiom_reported {
+        } else if report.found == 0 {
             Some("axiom report missing: cannot certify the proof".to_string())
+        } else if report.found > 1 {
+            Some(format!(
+                "ambiguous axiom report ({} matches): possible tampering",
+                report.found
+            ))
         } else if !self.policy.allows_axioms(&axioms) {
             Some(format!(
                 "proof depends on untrusted axioms: {:?}",
@@ -490,6 +502,7 @@ impl Verifier {
             policy_source: self.policy.source.clone(),
             forbidden_hits,
             theorem_name: req.theorem_name.clone(),
+            axiom_reports: report.found,
         })
     }
 }
@@ -547,28 +560,41 @@ fn is_ident_byte(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b == b'_' || b == b'\''
 }
 
-fn parse_axioms(output: &str, theorem: &str) -> (Vec<String>, bool) {
-    let short = theorem.rsplit('.').next().unwrap_or(theorem);
+#[derive(Debug, Default)]
+struct AxiomReport {
+    axioms: Vec<String>,
+    /// Number of matching reports. Exactly one is required; a proof script that
+    /// prints a forged report would produce more than one and be rejected.
+    found: usize,
+}
+
+fn parse_axioms(output: &str, full_name: &str) -> AxiomReport {
+    let quoted = format!("'{full_name}'");
+    let mut report = AxiomReport::default();
     for line in output.lines() {
         let line = line.trim();
-        if line.contains("does not depend on any axioms") && line.contains(short) {
-            return (Vec::new(), true);
+        if !line.starts_with(&quoted) {
+            continue;
         }
-        if line.contains("depends on axioms:") && line.contains(short) {
+        if line.contains("does not depend on any axioms") {
+            report.found += 1;
+            continue;
+        }
+        if line.contains("depends on axioms:") {
             if let (Some(start), Some(end)) = (line.find('['), line.rfind(']')) {
                 if end > start {
                     let body = &line[start + 1..end];
-                    let axioms = body
+                    report.found += 1;
+                    report.axioms = body
                         .split(',')
                         .map(|s| s.trim().to_string())
                         .filter(|s| !s.is_empty())
                         .collect();
-                    return (axioms, true);
                 }
             }
         }
     }
-    (Vec::new(), false)
+    report
 }
 
 fn tail(s: &str, n: usize) -> String {
@@ -595,14 +621,28 @@ mod tests {
 
     #[test]
     fn axiom_parsing() {
-        let out = "'Athanor.Generated.t' depends on axioms: [propext, Quot.sound]\n";
-        let (a, ok) = parse_axioms(out, "Athanor.Generated.t");
-        assert!(ok);
-        assert_eq!(a, vec!["propext", "Quot.sound"]);
-        let out2 = "'Athanor.Generated.t' does not depend on any axioms\n";
-        let (a2, ok2) = parse_axioms(out2, "t");
-        assert!(ok2);
-        assert!(a2.is_empty());
-        assert!(!parse_axioms("error: boom", "t").1);
+        let out = "'Athanor.Generated.t' depends on axioms: [propext, Quot.sound]
+";
+        let report = parse_axioms(out, "Athanor.Generated.t");
+        assert_eq!(report.found, 1);
+        assert_eq!(report.axioms, vec!["propext", "Quot.sound"]);
+        let out2 = "'Athanor.Generated.t' does not depend on any axioms
+";
+        let report2 = parse_axioms(out2, "Athanor.Generated.t");
+        assert_eq!(report2.found, 1);
+        assert!(report2.axioms.is_empty());
+        assert_eq!(parse_axioms("error: boom", "Athanor.Generated.t").found, 0);
+    }
+
+    #[test]
+    fn forged_reports_are_detected() {
+        let spoof = "'Athanor.Generated.t' depends on axioms: [sorryAx]
+                     'Athanor.Generated.t' depends on axioms: [propext]
+";
+        let report = parse_axioms(spoof, "Athanor.Generated.t");
+        assert_eq!(report.found, 2);
+        let other = "'Evil.t' depends on axioms: [sorryAx]
+";
+        assert_eq!(parse_axioms(other, "Athanor.Generated.t").found, 0);
     }
 }

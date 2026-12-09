@@ -579,6 +579,7 @@ fn process_conjecture(
                 6,
                 prior,
                 lemmas,
+                c.body.as_ref(),
             );
             store
                 .node_mut(&c.id)
@@ -816,6 +817,7 @@ pub fn run(config: &PipelineConfig) -> Result<RunSummary, Box<dyn std::error::Er
                         id: conj.id.clone(),
                         statement: conj.lean_statement.clone(),
                         script,
+                        body: conj.body.clone(),
                     });
                 }
             }

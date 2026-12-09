@@ -1,12 +1,12 @@
 {
-  "generated_at": "2026-12-09T04:42:47Z",
+  "generated_at": "2026-12-09T04:59:27Z",
   "janus": {
     "recommended_order": [
-      "omega",
       "induction_simp_omega",
+      "omega",
       "simp_omega",
-      "induction_simp_all_omega",
-      "ring_norm_omega"
+      "ring_norm_omega",
+      "induction_simp_all_omega"
     ],
     "searches": 8,
     "strategy_stats": {
@@ -15,7 +15,7 @@
         "failure_kinds": {
           "kernel_rejected": 3
         },
-        "mean_ms": 2323,
+        "mean_ms": 2088,
         "success_rate_permille": 0,
         "successes": 0
       },
@@ -24,7 +24,7 @@
         "failure_kinds": {
           "kernel_rejected": 3
         },
-        "mean_ms": 2287,
+        "mean_ms": 1981,
         "success_rate_permille": 400,
         "successes": 2
       },
@@ -33,7 +33,7 @@
         "failure_kinds": {
           "kernel_rejected": 3
         },
-        "mean_ms": 2221,
+        "mean_ms": 2014,
         "success_rate_permille": 400,
         "successes": 2
       },
@@ -42,7 +42,7 @@
         "failure_kinds": {
           "kernel_rejected": 3
         },
-        "mean_ms": 2345,
+        "mean_ms": 2039,
         "success_rate_permille": 0,
         "successes": 0
       },
@@ -51,7 +51,7 @@
         "failure_kinds": {
           "kernel_rejected": 3
         },
-        "mean_ms": 2284,
+        "mean_ms": 2103,
         "success_rate_permille": 250,
         "successes": 1
       }
@@ -63,7 +63,7 @@
     "formalized": 8,
     "problems": 8,
     "refuted": 2,
-    "total_ms": 175171,
+    "total_ms": 162674,
     "verified": 5
   },
   "policy_source": "lean-cli",
@@ -72,7 +72,7 @@
       "certificate_accepted": false,
       "counterexample_found": false,
       "detail": "kernel accepted `omega`",
-      "duration_ms": 11616,
+      "duration_ms": 10584,
       "expectation": "provable",
       "formalized": true,
       "id": "b-even",
@@ -85,7 +85,7 @@
       "certificate_accepted": false,
       "counterexample_found": false,
       "detail": "kernel accepted `simp_omega`",
-      "duration_ms": 18161,
+      "duration_ms": 18987,
       "expectation": "provable",
       "formalized": true,
       "id": "b-square-expansion",
@@ -98,7 +98,7 @@
       "certificate_accepted": false,
       "counterexample_found": false,
       "detail": "kernel accepted `induction_simp_omega`",
-      "duration_ms": 28097,
+      "duration_ms": 27448,
       "expectation": "provable",
       "formalized": true,
       "id": "b-sum-odds",
@@ -111,7 +111,7 @@
       "certificate_accepted": false,
       "counterexample_found": false,
       "detail": "kernel accepted `omega`",
-      "duration_ms": 10925,
+      "duration_ms": 9990,
       "expectation": "provable",
       "formalized": true,
       "id": "b-comm-add",
@@ -124,7 +124,7 @@
       "certificate_accepted": true,
       "counterexample_found": true,
       "detail": "witness [40]; certificate accepted",
-      "duration_ms": 26333,
+      "duration_ms": 25104,
       "expectation": "refutable",
       "formalized": true,
       "id": "b-euler-prime",
@@ -137,7 +137,7 @@
       "certificate_accepted": true,
       "counterexample_found": true,
       "detail": "witness [1]; certificate accepted",
-      "duration_ms": 28095,
+      "duration_ms": 22661,
       "expectation": "refutable",
       "formalized": true,
       "id": "b-false-square",
@@ -150,7 +150,7 @@
       "certificate_accepted": false,
       "counterexample_found": false,
       "detail": "no proof in 5 attempts; no counterexample in window 300",
-      "duration_ms": 22844,
+      "duration_ms": 20279,
       "expectation": "either",
       "formalized": true,
       "id": "b-div-six",
@@ -163,7 +163,7 @@
       "certificate_accepted": false,
       "counterexample_found": false,
       "detail": "kernel accepted `induction_simp_omega`",
-      "duration_ms": 29097,
+      "duration_ms": 27618,
       "expectation": "either",
       "formalized": true,
       "id": "b-square-dominates",
