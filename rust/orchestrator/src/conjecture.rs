@@ -190,6 +190,48 @@ pub fn odd_sum_candidate(max_n: u32) -> Conjecture {
     }
 }
 
+/// Strategy H — list-algebra exploration: partial sums versus quadratic growth.
+pub fn list_sum_bound_candidate(max_n: u32) -> Conjecture {
+    let mut failures = Vec::new();
+    let mut samples = Vec::new();
+    let mut checked = 0u128;
+    for n in 0..=max_n {
+        let Some(sum) = range_sum(n) else { continue };
+        checked += 1;
+        if sum > (n as u128) * (n as u128) {
+            failures.push(n as u128);
+        }
+        if n <= 8 {
+            samples.push((
+                n as u128,
+                format!("sum = {sum}, n² = {}", (n as u128) * (n as u128)),
+            ));
+        }
+    }
+    Conjecture {
+        id: "conj:list-sum-bound".into(),
+        title: "Partial sums of 0..(n-1) are at most n²".into(),
+        domain: Domain::Combinatorics,
+        statement: "For every n, the sum of 0..(n-1) is at most n².".into(),
+        lean_statement: "∀ n : Nat, (List.range n).sum ≤ n * n".into(),
+        rationale: format!(
+            "List-algebra sweep over n ≤ {max_n}: the partial sum stays below the              quadratic bound in every checked instance; a proof obligation remains."
+        ),
+        generator: "list_sum_bound".into(),
+        body: None,
+        vars: vec!["n".into()],
+        space: None,
+        data_check: Some(DataCheck {
+            name: "range_sum_quadratic_bound".into(),
+            checked,
+            failures,
+            samples,
+        }),
+        proof_hints: vec!["induction_simp_omega".into(), "simp_omega".into()],
+        suspension: None,
+    }
+}
+
 /// Strategy B — finite enumeration of a number-theoretic predicate, followed
 /// by naive universal generalisation. The Euler polynomial is the canonical
 /// trap: it survives 40 values and then fails.
@@ -334,6 +376,29 @@ pub fn square_expansion_corollary() -> Conjecture {
     }
 }
 
+/// Strategy I — lemma application with a different binder name. The printed
+/// statements share no substring; only structural matching links them.
+pub fn square_expansion_renamed() -> Conjecture {
+    Conjecture {
+        id: "conj:square-expansion-renamed".into(),
+        title: "(m+1)² + 3 via the n-named lemma".into(),
+        domain: Domain::Algebra,
+        statement: "For every m, (m+1)² + 3 = m² + 2m + 4.".into(),
+        lean_statement: "∀ m : Nat, (m + 1) * (m + 1) + 3 = m * m + 2 * m + 4".into(),
+        rationale: "The verified square lemma is stated with binder `n`; this candidate uses `m`, so applicability must come from structural matching rather than text.".into(),
+        generator: "lemma_application_renamed".into(),
+        body: Some(eq(
+            add(mul(add(var(0), lit(1)), add(var(0), lit(1))), lit(3)),
+            add(add(mul(var(0), var(0)), mul(lit(2), var(0))), lit(4)),
+        )),
+        vars: vec!["m".into()],
+        space: Some(SearchSpace::window(200)),
+        data_check: None,
+        proof_hints: vec!["lemma_injection".into(), "simp_omega".into()],
+        suspension: None,
+    }
+}
+
 /// Strategy E — generalization from an existing verified theorem.
 ///
 /// From the verified identity `2*Σ+n = n²`, the generator proposes the
@@ -385,10 +450,12 @@ pub fn square_dominates_candidate() -> Conjecture {
 pub fn generate_all() -> Vec<Conjecture> {
     vec![
         odd_sum_candidate(200),
+        list_sum_bound_candidate(500),
         euler_polynomial_candidate(60),
         div_six_candidate(200),
         square_expansion_candidate(),
         square_expansion_corollary(),
+        square_expansion_renamed(),
         even_symmetry_candidate(),
         square_dominates_candidate(),
     ]

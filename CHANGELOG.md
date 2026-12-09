@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.5.0] — 2026-12-09
+
+### Lemma matching by unification
+- Applicability now uses first-order pattern matching over the AST: lemma
+  variables may bind to arbitrary target subterms, consistently and regardless
+  of printed binder names.
+- Demonstrated end-to-end by `conj:square-expansion-renamed` (binder `m`),
+  proved in one attempt by the lemma stated with binder `n`.
+
+### New verified domain
+- Added `conj:list-sum-bound`: `∀ n, (List.range n).sum ≤ n * n`, proved by
+  induction and kernel-accepted (combinatorics/list algebra).
+- The demo now reports **7 kernel-verified** candidates, 1 refuted, 1
+  inconclusive.
+
 ## [0.4.0] — 2026-12-09
 
 ### Persistent lemma library (M5/M12)

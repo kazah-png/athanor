@@ -269,7 +269,7 @@ pub fn strategies_for_with_prior(
     for lemma in lemmas {
         let applicable = match (&lemma.body, target_body) {
             (Some(lb), Some(tb)) => match lb.lhs_term() {
-                Some(lhs) => tb.contains_term(lhs),
+                Some(lhs) => tb.contains_term_instance(lhs),
                 None => false,
             },
             _ => lemma

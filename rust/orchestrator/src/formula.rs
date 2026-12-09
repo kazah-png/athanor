@@ -8,6 +8,7 @@
 //! agree on concrete terms.
 
 use crate::json::Json;
+use std::collections::BTreeMap;
 
 pub type Env = Vec<u128>;
 
@@ -269,6 +270,50 @@ pub fn is_prime_b(n: u128) -> bool {
 }
 
 impl Term {
+    /// First-order pattern matching: variables in `self` may be bound to
+    /// arbitrary target subterms, consistently. Used to decide whether a lemma
+    /// applies, independently of the variable names used in the statement.
+    pub fn match_pattern(&self, target: &Term, subst: &mut BTreeMap<u32, Term>) -> bool {
+        match self {
+            Term::Var(i) => match subst.get(i) {
+                Some(bound) => bound == target,
+                None => {
+                    subst.insert(*i, target.clone());
+                    true
+                }
+            },
+            Term::Lit(n) => matches!(target, Term::Lit(m) if m == n),
+            Term::Add(a, b) => matches!(target, Term::Add(x, y)
+                if a.match_pattern(x, subst) && b.match_pattern(y, subst)),
+            Term::Mul(a, b) => matches!(target, Term::Mul(x, y)
+                if a.match_pattern(x, subst) && b.match_pattern(y, subst)),
+            Term::Mod(a, b) => matches!(target, Term::Mod(x, y)
+                if a.match_pattern(x, subst) && b.match_pattern(y, subst)),
+            Term::Div(a, b) => matches!(target, Term::Div(x, y)
+                if a.match_pattern(x, subst) && b.match_pattern(y, subst)),
+            Term::Sub(a, b) => matches!(target, Term::Sub(x, y)
+                if a.match_pattern(x, subst) && b.match_pattern(y, subst)),
+            Term::Pow(a, k) => matches!(target, Term::Pow(x, j)
+                if j == k && a.match_pattern(x, subst)),
+        }
+    }
+
+    /// Does `pattern` match this term or any of its subterms?
+    pub fn occurs_as_instance(&self, pattern: &Term) -> bool {
+        if pattern.match_pattern(self, &mut BTreeMap::new()) {
+            return true;
+        }
+        match self {
+            Term::Add(a, b)
+            | Term::Mul(a, b)
+            | Term::Mod(a, b)
+            | Term::Div(a, b)
+            | Term::Sub(a, b) => a.occurs_as_instance(pattern) || b.occurs_as_instance(pattern),
+            Term::Pow(a, _) => a.occurs_as_instance(pattern),
+            Term::Var(_) | Term::Lit(_) => false,
+        }
+    }
+
     /// Structural occurrence check over terms.
     pub fn contains(&self, needle: &Term) -> bool {
         if self == needle {
@@ -292,6 +337,28 @@ impl Formula {
         match self {
             Formula::Eq(a, _) => Some(a),
             _ => None,
+        }
+    }
+
+    /// Does the formula contain an instance of `pattern` (unification)?
+    pub fn contains_term_instance(&self, pattern: &Term) -> bool {
+        match self {
+            Formula::Eq(a, b) | Formula::Le(a, b) | Formula::Lt(a, b) | Formula::Dvd(a, b) => {
+                a.occurs_as_instance(pattern) || b.occurs_as_instance(pattern)
+            }
+            Formula::Prime(t) => t.occurs_as_instance(pattern),
+            Formula::Neg(p) => p.contains_term_instance(pattern),
+            Formula::Conj(p, q)
+            | Formula::Disj(p, q)
+            | Formula::Impl(p, q)
+            | Formula::Iff(p, q) => {
+                p.contains_term_instance(pattern) || q.contains_term_instance(pattern)
+            }
+            Formula::AllBelow { body, .. }
+            | Formula::ExistsBelow { body, .. }
+            | Formula::AllNat { body, .. }
+            | Formula::ExistsNat { body, .. } => body.contains_term_instance(pattern),
+            Formula::Tru | Formula::Fls => false,
         }
     }
 
@@ -709,6 +776,26 @@ mod tests {
         for (p, e) in nums.iter().zip(expected.iter()) {
             assert_eq!(is_prime_b(*p), *e, "primality of {p}");
         }
+    }
+
+    #[test]
+    fn first_order_matching_renames_variables() {
+        // pattern (x + 1) * (x + 1), target (y + 1) * (y + 1)
+        let pattern = mul(add(var(0), lit(1)), add(var(0), lit(1)));
+        let target = mul(add(var(1), lit(1)), add(var(1), lit(1)));
+        assert!(target.occurs_as_instance(&pattern));
+        let inconsistent = mul(add(var(1), lit(1)), add(var(2), lit(1)));
+        assert!(!inconsistent.occurs_as_instance(&pattern));
+    }
+
+    #[test]
+    fn formula_matching_finds_nested_instance() {
+        let pattern = mul(add(var(0), lit(1)), add(var(0), lit(1)));
+        let f = eq(
+            add(mul(add(var(1), lit(1)), add(var(1), lit(1))), lit(1)),
+            add(add(mul(var(1), var(1)), mul(lit(2), var(1))), lit(2)),
+        );
+        assert!(f.contains_term_instance(&pattern));
     }
 
     #[test]

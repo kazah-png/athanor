@@ -32,6 +32,8 @@ Real output of `athanor demo` (Lean 4.36.0, 2026-12-09):
 | 2·n = n + n | `formally_verified` | `omega`, kernel-accepted |
 | n ≤ n² + 1 | `formally_verified` | structural induction, kernel-accepted |
 | (n+1)² + 1 = n²+2n+2 | `formally_verified` | proved in one attempt by inlining the verified square lemma |
+| Σ range n ≤ n² | `formally_verified` | induction + normalisation, kernel-accepted (combinatorics) |
+| (m+1)² + 3 = m²+2m+4 | `formally_verified` | lemma stated with binder `n`, matched structurally, one attempt |
 | n² + n + 41 is prime for all n | `refuted` | witness n = 40; kernel-checked `evalB … = some false` certificate |
 | 6 ∣ n³ − n | `inconclusive` | no proof in 6 bounded attempts; no counterexample in 0..=200 |
 
@@ -135,7 +137,7 @@ docs/                       architecture, epistemics, roadmap, engineering repor
 | `evalB_correct` (evaluator soundness) | IMPLEMENTED, COMPILED, FORMALLY VERIFIED |
 | Knowledge graph: persistence, revisions, queries, integrity | IMPLEMENTED, TESTED |
 | Transition-table parity Lean ↔ Rust | IMPLEMENTED, TESTED |
-| PROMETHEUS: 7 deterministic generators | IMPLEMENTED, TESTED |
+| PROMETHEUS: 9 deterministic generators | IMPLEMENTED, TESTED |
 | ERIS: exhaustive/random search, shrinking, Lean certificates | IMPLEMENTED, TESTED (kernel-accepted certificate) |
 | ARCHIMEDES: portfolio, minimisation, JANUS-ordered, lemma-aware assembly | IMPLEMENTED, TESTED |
 | Lean verifier: token scan, kernel run, axiom policy | IMPLEMENTED, TESTED |

@@ -228,3 +228,15 @@ Added after the first public commit:
   once while creating fresh artifacts); a genuine rejection is unchanged.
 * Benchmark: 5 verified / 2 refuted / 1 inconclusive in 136.8 s.
 * Tests: 43 unit + 7 integration; clippy/rustfmt clean.
+
+## T. Continuation v0.5.0 — unification and combinatorics
+
+* Lemma applicability uses first-order matching: variables bind to arbitrary
+  target subterms with consistency; printed binder names are irrelevant.
+* `conj:square-expansion-renamed` (binder `m`) is proved in one attempt by the
+  lemma stated with binder `n`, exercising the new matcher end-to-end.
+* Added and verified `conj:list-sum-bound`
+  (`∀ n, (List.range n).sum ≤ n * n`) by induction and normalisation; the demo
+  now reports 7 verified / 1 refuted / 1 inconclusive, integrity OK.
+* Benchmark stable at 5 verified / 2 refuted / 1 inconclusive in 132.0 s.
+* Tests: 45 unit + 7 integration; clippy/rustfmt clean.

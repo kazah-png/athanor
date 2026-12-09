@@ -42,8 +42,10 @@
    introduction, linear arithmetic, simplification, algebraic normalisation,
    structural induction, and small existential witnesses. Hints come first,
    then strategies ordered by persisted JANUS statistics (success rate, mean
-   cost). Every attempt is recorded with strategy, duration, diagnostics and
-   axioms; ordering never changes a verdict.
+   cost). Lemmas are selected by first-order pattern matching over the formula
+   AST, so binder names and variable indices do not matter. Every attempt is
+   recorded with strategy, duration, diagnostics and axioms; ordering never
+   changes a verdict.
 7. **Verification (Lean).** The winning script is compiled by the kernel; the
    axiom report must be present and within policy. Only then does the store
    allow `formally_verified`, which also requires a proof artifact.
