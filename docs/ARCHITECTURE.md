@@ -37,7 +37,8 @@
    `evalB <formula> <environment> = some false` and compiled. Because
    `evalB_correct` is a theorem, kernel acceptance makes the counterexample
    mathematical; rejection downgrades the outcome to `inconclusive`.
-6. **Proof search (ARCHIMEDES).** Only if no counterexample was found:
+6. **Proof search (ARCHIMEDES).** The persistent lemma library is reloaded
+   from the graph first. Only if no counterexample was found:
    introduction, linear arithmetic, simplification, algebraic normalisation,
    structural induction, and small existential witnesses. Hints come first,
    then strategies ordered by persisted JANUS statistics (success rate, mean

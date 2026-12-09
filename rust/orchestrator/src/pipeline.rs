@@ -745,6 +745,66 @@ fn contains_prime(f: &crate::formula::Formula) -> bool {
     }
 }
 
+/// Reconstruct the reusable lemma library from the persistent graph.
+///
+/// Only nodes that are `formally_verified`, universal, and carry a recorded
+/// proof script are eligible. The script is recompiled inside any later proof
+/// that uses the lemma, so persistence does not weaken the trust boundary.
+pub fn load_lemmas(store: &Store) -> Vec<archimedes::Lemma> {
+    let mut out = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
+    for node in &store.graph().nodes {
+        if node.status != Status::FormallyVerified {
+            continue;
+        }
+        let Some(statement) = &node.lean_statement else {
+            continue;
+        };
+        if !statement.contains('∀') {
+            continue;
+        }
+        let script = node
+            .metadata
+            .get("proof_search")
+            .and_then(|p| p.get("minimized_script"))
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string())
+            .or_else(|| {
+                store
+                    .node(&format!("proof:{}", node.id))
+                    .and_then(|p| p.metadata.get("minimized_script"))
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string())
+            })
+            .or_else(|| {
+                store
+                    .node(&format!("proof:{}", node.id))
+                    .and_then(|p| p.metadata.get("script"))
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string())
+            });
+        let Some(script) = script else { continue };
+        if script.trim().is_empty() {
+            continue;
+        }
+        if !seen.insert(statement.clone()) {
+            continue;
+        }
+        let body = node
+            .metadata
+            .get("conjecture")
+            .and_then(|c| c.get("body"))
+            .and_then(|b| crate::formula::Formula::from_json(b).ok());
+        out.push(archimedes::Lemma {
+            id: node.id.clone(),
+            statement: statement.clone(),
+            script,
+            body,
+        });
+    }
+    out
+}
+
 pub fn run(config: &PipelineConfig) -> Result<RunSummary, Box<dyn std::error::Error>> {
     fs::create_dir_all(&config.artifact_dir)?;
     let mut store = Store::open(&config.store_dir)?;
@@ -790,7 +850,7 @@ pub fn run(config: &PipelineConfig) -> Result<RunSummary, Box<dyn std::error::Er
     // PROMETHEUS → ERIS → ARCHIMEDES → kernel, for every candidate.
     let mut results = Vec::new();
     let mut searches = Vec::new();
-    let mut lemmas: Vec<archimedes::Lemma> = Vec::new();
+    let mut lemmas: Vec<archimedes::Lemma> = load_lemmas(&store);
     for conj in conjecture::generate_all() {
         let (result, search) =
             process_conjecture(&mut store, &verifier, &conj, &run_dir, &prior, &lemmas)?;

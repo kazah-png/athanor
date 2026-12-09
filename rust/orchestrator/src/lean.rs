@@ -326,6 +326,62 @@ impl Verifier {
         )
     }
 
+    /// Run `lake env lean <path>` with a bounded timeout and a small number of
+    /// retries for transient Windows "access denied" races (antivirus/indexer).
+    fn run_lean_file(&self, path: &Path) -> Result<(Option<i32>, String, bool, u128)> {
+        let mut last: Option<(Option<i32>, String, bool, u128)> = None;
+        for attempt in 0..3u32 {
+            let started = Instant::now();
+            let mut child = match Command::new(&self.toolchain.lake)
+                .arg("env")
+                .arg("lean")
+                .arg(path)
+                .current_dir(&self.toolchain.lean_root)
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+            {
+                Ok(child) => child,
+                Err(e) => {
+                    if attempt < 2 && e.kind() == std::io::ErrorKind::PermissionDenied {
+                        std::thread::sleep(Duration::from_millis(250));
+                        continue;
+                    }
+                    return Err(e.into());
+                }
+            };
+            let mut timed_out = false;
+            let status = loop {
+                if let Some(status) = child.try_wait()? {
+                    break Some(status);
+                }
+                if started.elapsed() > self.timeout {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    timed_out = true;
+                    break None;
+                }
+                std::thread::sleep(Duration::from_millis(40));
+            };
+            let output = child.wait_with_output()?;
+            let duration_ms = started.elapsed().as_millis();
+            let combined = format!(
+                "{}{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            let code = status.map(|s| s.code().unwrap_or(-1));
+            let transient = !timed_out && is_transient_denial(&combined);
+            last = Some((code, combined, timed_out, duration_ms));
+            if transient && attempt < 2 {
+                std::thread::sleep(Duration::from_millis(250));
+                continue;
+            }
+            break;
+        }
+        Ok(last.expect("at least one attempt"))
+    }
+
     /// Type-check a formal statement without proving it.
     ///
     /// The generated module defines `name : Prop := <statement>`; elaboration
@@ -351,20 +407,8 @@ impl Verifier {
         ));
         fs::write(&path, &source)?;
         let lean_version = self.toolchain.lean_version();
-        let started = Instant::now();
-        let output = Command::new(&self.toolchain.lake)
-            .arg("env")
-            .arg("lean")
-            .arg(&path)
-            .current_dir(&self.toolchain.lean_root)
-            .output()?;
-        let duration_ms = started.elapsed().as_millis();
-        let combined = format!(
-            "{}{}",
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
-        );
-        let accepted = output.status.success() && forbidden_hits.is_empty();
+        let (code, combined, _timed_out, duration_ms) = self.run_lean_file(&path)?;
+        let accepted = code == Some(0) && forbidden_hits.is_empty();
         Ok(VerificationReport {
             accepted,
             rejected_reason: if accepted {
@@ -373,11 +417,10 @@ impl Verifier {
                 Some(format!("banned tokens: {}", forbidden_hits.join(", ")))
             } else {
                 Some(format!(
-                    "formal statement failed to elaborate (exit {:?})",
-                    output.status.code()
+                    "formal statement failed to elaborate (exit {code:?})"
                 ))
             },
-            exit_code: output.status.code(),
+            exit_code: code,
             timed_out: false,
             duration_ms,
             axioms: Vec::new(),
@@ -429,36 +472,7 @@ impl Verifier {
             });
         }
 
-        let started = Instant::now();
-        let mut child = Command::new(&self.toolchain.lake)
-            .arg("env")
-            .arg("lean")
-            .arg(&path)
-            .current_dir(&self.toolchain.lean_root)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()?;
-
-        let mut timed_out = false;
-        let status = loop {
-            if let Some(status) = child.try_wait()? {
-                break Some(status);
-            }
-            if started.elapsed() > self.timeout {
-                let _ = child.kill();
-                let _ = child.wait();
-                timed_out = true;
-                break None;
-            }
-            std::thread::sleep(Duration::from_millis(40));
-        };
-        let output = child.wait_with_output()?;
-        let duration_ms = started.elapsed().as_millis();
-
-        let stdout = String::from_utf8_lossy(&output.stdout).to_string();
-        let stderr = String::from_utf8_lossy(&output.stderr).to_string();
-        let combined = format!("{stdout}{stderr}");
-        let exit_code = status.map(|s| s.code().unwrap_or(-1));
+        let (exit_code, combined, timed_out, duration_ms) = self.run_lean_file(&path)?;
 
         let full_name = format!("Athanor.Generated.{}", req.theorem_name);
         let report = parse_axioms(&combined, &full_name);
@@ -595,6 +609,13 @@ fn parse_axioms(output: &str, full_name: &str) -> AxiomReport {
         }
     }
     report
+}
+
+/// Detect the transient Windows access-denied diagnostics emitted by Lean or
+/// the OS when a just-created artifact is briefly locked by a scanner.
+fn is_transient_denial(text: &str) -> bool {
+    let t = text.to_lowercase();
+    t.contains("acceso denegado") || t.contains("access is denied") || t.contains("error code: 5")
 }
 
 fn tail(s: &str, n: usize) -> String {

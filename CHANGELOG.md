@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.4.0] — 2026-12-09
+
+### Persistent lemma library (M5/M12)
+- Verified universal statements with recorded proof scripts are reloaded from
+  the knowledge graph at the start of every run and are available to the
+  lemma-injection strategy, so knowledge accumulates across processes.
+- New CLI `athanor prove "<statement>"` loads the persistent lemma library and
+  the JANUS prior, searches for a proof, and reports the script, attempts and
+  lemma provenance without mutating the graph.
+
+### Robustness
+- Lean invocations retry a small number of times on transient Windows
+  "access denied" errors (antivirus/indexer races) before reporting a verdict.
+
+### Verified behaviour
+- A fresh process proved
+  `∀ n, (n+1)² + 1 = n² + 2n + 2` in **one attempt** using the persisted lemma
+  `conj:square-expansion` (5 lemmas available).
+- Integration test covers extraction of lemmas after store reopen.
+
 ## [0.3.1] — 2026-12-09
 
 ### Verification hardening

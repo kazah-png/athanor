@@ -188,6 +188,51 @@ fn graph_persists_and_enforces_the_epistemic_rules() {
 }
 
 #[test]
+fn lemmas_persist_across_store_reopen() {
+    let dir = temp_dir("lemmas");
+    let now = now_utc();
+    {
+        let mut store = Store::open(&dir).unwrap();
+        let mut node = Node::new(
+            "conj:persisted",
+            Kind::Conjecture,
+            "persisted lemma",
+            "∀ n, n = n",
+            "test",
+            &now,
+        )
+        .with_lean("∀ n : Nat, n = n")
+        .with_status(Status::FormallyVerified)
+        .with_meta(
+            "proof_search",
+            Json::obj().with(
+                "minimized_script",
+                Json::str(
+                    "intro n
+rfl",
+                ),
+            ),
+        );
+        node.artifacts.push("test/proof.lean".into());
+        node.revisions.push(athanor::model::Revision {
+            at: now.clone(),
+            from: None,
+            to: Status::FormallyVerified,
+            note: "verified in test".into(),
+            actor: "test".into(),
+        });
+        store.add_node(node).unwrap();
+        store.save().unwrap();
+    }
+    let reopened = Store::open(&dir).unwrap();
+    let lemmas = athanor::pipeline::load_lemmas(&reopened);
+    assert_eq!(lemmas.len(), 1);
+    assert_eq!(lemmas[0].id, "conj:persisted");
+    assert!(lemmas[0].script.contains("rfl"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn dependency_cycles_are_detected() {
     let dir = temp_dir("cycle");
     let now = now_utc();

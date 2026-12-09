@@ -21,6 +21,8 @@ USAGE:
   athanor seed       [--dir DIR]
   athanor info       [--lean-root DIR]
   athanor janus      [--stats FILE]
+  athanor prove \"∀ n : Nat, …\" [--hints a,b] [--max-attempts N]
+                     [--dir DIR] [--lean-root DIR]
 
 Defaults: --dir artifacts/knowledge, --artifacts artifacts, --out benchmarks.
 The Lean project root is discovered by walking up from the current directory,
@@ -76,6 +78,7 @@ fn main() {
         Some("seed") => cmd_seed(&args),
         Some("info") => cmd_info(&args),
         Some("janus") => cmd_janus(&args),
+        Some("prove") => cmd_prove(&args),
         Some("help") | Some("--help") | Some("-h") | None => {
             println!("{USAGE}");
             0
@@ -415,6 +418,93 @@ fn cmd_janus(args: &[String]) -> i32 {
         );
     println!("{}", out.to_pretty());
     0
+}
+
+fn cmd_prove(args: &[String]) -> i32 {
+    let pos = positional(args);
+    let statement = match pos.get(1) {
+        Some(s) => s.clone(),
+        None => {
+            printerr("prove requires a Lean statement, e.g. \"∀ n : Nat, 2 * n = n + n\"");
+            return 2;
+        }
+    };
+    let max_attempts = flag(args, "--max-attempts")
+        .and_then(|s| s.parse::<usize>().ok())
+        .unwrap_or(6);
+    let hints: Vec<String> = flag(args, "--hints")
+        .map(|s| {
+            s.split(',')
+                .map(|x| x.trim().to_string())
+                .filter(|x| !x.is_empty())
+                .collect()
+        })
+        .unwrap_or_default();
+    let toolchain = match Toolchain::detect(lean_root(args).as_deref()) {
+        Ok(t) => t,
+        Err(e) => {
+            printerr(e);
+            return 1;
+        }
+    };
+    let artifact_dir =
+        PathBuf::from(flag(args, "--artifacts").unwrap_or_else(|| "artifacts".into()));
+    let verifier = match Verifier::new(toolchain, artifact_dir.join("verification")) {
+        Ok(v) => v,
+        Err(e) => {
+            printerr(e);
+            return 1;
+        }
+    };
+    let store = match Store::open(store_dir(args)) {
+        Ok(s) => s,
+        Err(e) => {
+            printerr(e);
+            return 1;
+        }
+    };
+    let lemmas = pipeline::load_lemmas(&store);
+    let stats_path = PathBuf::from(
+        flag(args, "--stats").unwrap_or_else(|| "benchmarks/strategy_stats.json".into()),
+    );
+    let prior = athanor::janus::load_stats(&stats_path);
+    let result = athanor::archimedes::search_statement_with_prior(
+        &verifier,
+        "prove_cli",
+        &statement,
+        &hints,
+        max_attempts,
+        &prior,
+        &lemmas,
+        None,
+    );
+    let out = Json::obj()
+        .with("statement", Json::str(&statement))
+        .with("verified", Json::bool(result.verified))
+        .with("goal_shape", Json::str(result.goal_shape))
+        .with(
+            "used_lemmas",
+            Json::arr(result.used_lemmas.iter().map(Json::str)),
+        )
+        .with(
+            "attempts",
+            Json::arr(result.attempts.iter().map(|a| a.to_json())),
+        )
+        .with(
+            "script",
+            result
+                .minimized_script
+                .as_ref()
+                .map(Json::str)
+                .unwrap_or(Json::Null),
+        )
+        .with("available_lemmas", Json::int(lemmas.len() as i128));
+    println!("{}", out.to_pretty());
+    if result.verified {
+        0
+    } else {
+        1
+    }
 }
 
 fn cmd_info(args: &[String]) -> i32 {

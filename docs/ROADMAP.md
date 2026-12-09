@@ -57,9 +57,10 @@ Status legend: **DONE** (this build), **PARTIAL**, **PLANNED**, **BLOCKED**
 - Verification obligations: each lemma kernel-checked independently.
 - Evaluation: reduction in attempts/script length given a lemma.
 - Failure: lemmas inserted without re-verification.
-- Current state: verified lemmas are inlined as local `have`s, recompiled with
-  the candidate, and recorded as `depends_on` edges; a new corollary is proved
-  in one attempt this way. Lemma *selection* is a heuristic over rendered
+- Current state: verified lemmas are persisted in the graph, reloaded at the
+  start of each run, inlined as local `have`s, recompiled with the candidate,
+  and recorded as `depends_on` edges; a new corollary is proved in one attempt
+  this way, including from a fresh process via `athanor prove`. Lemma *selection* is a heuristic over rendered
   left-hand sides; general proof restructuring remains PLANNED.
 
 ## M6 — Scientific computational experimentation — DONE (four experiments)

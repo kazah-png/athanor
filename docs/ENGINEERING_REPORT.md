@@ -211,3 +211,20 @@ Added after the first public commit:
 * End-to-end run unchanged: 5 verified / 1 refuted / 1 inconclusive,
   integrity OK; corollary still proved by `lemma_injection`.
 * Tests: 43 unit + 6 integration; clippy/rustfmt clean.
+
+## S. Continuation v0.4.0 — persistent lemma library
+
+* `pipeline::load_lemmas` reconstructs reusable lemmas from verified graph
+  nodes (statement + recorded script + structured body); every run starts with
+  this library, so knowledge survives process restarts.
+* `athanor prove "<statement>"` searches with the persisted lemmas and JANUS
+  prior and prints the winning script, attempts and lemma provenance without
+  modifying the graph.
+* Demonstrated in a fresh process: 5 lemmas available, target proved in one
+  attempt by inlining `conj:square-expansion`.
+* Integration test covers lemma extraction after closing and reopening the
+  store.
+* Lean invocations now retry transient Windows access-denied races (observed
+  once while creating fresh artifacts); a genuine rejection is unchanged.
+* Benchmark: 5 verified / 2 refuted / 1 inconclusive in 136.8 s.
+* Tests: 43 unit + 7 integration; clippy/rustfmt clean.

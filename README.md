@@ -67,6 +67,7 @@ cargo run --release -- status --dir artifacts/knowledge
 cargo run --release -- query related conj:odd-sum-square --dir artifacts/knowledge
 cargo run --release -- integrity --dir artifacts/knowledge
 cargo run --release -- janus
+cargo run --release -- prove "∀ n : Nat, (n + 1) * (n + 1) + 1 = n * n + 2 * n + 2"
 ```
 
 ## Trust boundary (the part that matters)
@@ -145,7 +146,7 @@ docs/                       architecture, epistemics, roadmap, engineering repor
 | AI provider layer | PARTIALLY IMPLEMENTED (no provider configured; deterministic fallback) |
 | Julia numerical experiments | BLOCKED (Julia not installed) |
 | Prolog relational search | BLOCKED (SWI-Prolog not installed) |
-| Lemma synthesis / learned search | PARTIAL (lemma-aware assembly, learned ordering; strategy synthesis PLANNED) |
+| Lemma synthesis / learned search | PARTIAL (persistent lemma library, lemma-aware assembly, learned ordering; strategy synthesis PLANNED) |
 | Multi-agent research | PLANNED (single-process pipeline first) |
 
 ## Honest limitations
