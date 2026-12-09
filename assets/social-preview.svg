@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640" role="img" aria-labelledby="title desc">
+  <title id="title">ATHANOR — Autonomous Scientific Discovery Engine</title>
+  <desc id="desc">Dark banner with a hexagonal furnace mark and the ATHANOR wordmark.</desc>
+
+  <rect width="1280" height="640" fill="#0E1116"/>
+
+  <!-- quiet structural rings -->
+  <circle cx="270" cy="320" r="210" fill="none" stroke="#1B232D" stroke-width="1.5"/>
+  <circle cx="270" cy="320" r="170" fill="none" stroke="#1B232D" stroke-width="1.5"/>
+
+  <!-- emblem: hexagonal furnace with an ascending flame -->
+  <g transform="translate(270 320)">
+    <polygon points="0,-150 130,-75 130,75 0,150 -130,75 -130,-75"
+             fill="none" stroke="#E8A33D" stroke-width="12" stroke-linejoin="round"/>
+    <polygon points="0,-92 84,64 -84,64"
+             fill="none" stroke="#4CC9C0" stroke-width="9" stroke-linejoin="round"/>
+    <line x1="0" y1="64" x2="0" y2="-92" stroke="#4CC9C0" stroke-width="9" stroke-linecap="round"/>
+    <circle cx="0" cy="18" r="12" fill="#E8A33D"/>
+  </g>
+
+  <!-- wordmark -->
+  <text x="470" y="318" fill="#F2F5F8"
+        font-family="Arial, Helvetica, sans-serif" font-size="124" font-weight="700" letter-spacing="7">ATHANOR</text>
+
+  <text x="474" y="378" fill="#93A1B0"
+        font-family="Arial, Helvetica, sans-serif" font-size="24" font-weight="400" letter-spacing="4">AUTONOMOUS SCIENTIFIC DISCOVERY ENGINE</text>
+
+  <line x1="474" y1="424" x2="1130" y2="424" stroke="#2A3542" stroke-width="2"/>
+
+  <text x="474" y="474" fill="#93A1B0"
+        font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="700" letter-spacing="4">PROPOSE</text>
+  <text x="640" y="474" fill="#E8A33D"
+        font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="700" letter-spacing="4">FALSIFY</text>
+  <text x="790" y="474" fill="#4CC9C0"
+        font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="700" letter-spacing="4">VERIFY</text>
+
+  <text x="474" y="528" fill="#5E6B7A"
+        font-family="Arial, Helvetica, sans-serif" font-size="20" letter-spacing="1">Lean 4 kernel · explicit epistemic statuses · reproducible artifacts</text>
+</svg>

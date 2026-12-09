@@ -14,6 +14,10 @@
   `universal_linear`, `universal_nonlinear`) that prunes inapplicable tactics
   before the kernel is invoked.
 
+### Repository
+- Added a simple SVG/PNG banner and square mark under `assets/`; the README
+  title links to the repository and shows the banner.
+
 ### Fixed
 - Hint order is now honoured exactly (previous implementation grouped hinted
   strategies by vector position, not by hint order).
