@@ -4,11 +4,11 @@ title: "ATHANOR: Autonomous Scientific Discovery Engine"
 abstract: "Research infrastructure for conjecture generation, falsification, bounded proof search and kernel-checked formal verification in Lean 4."
 type: software
 license: MIT
-version: 0.1.0
+version: 0.2.0
 date-released: 2026-12-09
 authors:
   - name: "The ATHANOR Authors"
-repository-code: "https://example.invalid/athanor"
+repository-code: "https://github.com/kazah-png/athanor"
 keywords:
   - automated theorem proving
   - Lean 4

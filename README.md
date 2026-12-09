@@ -1,5 +1,7 @@
 # ATHANOR — Autonomous Scientific Discovery Engine
 
+**Repository:** <https://github.com/kazah-png/athanor>
+
 **ATHANOR is research infrastructure, not a chatbot.** It proposes mathematical
 conjectures from data, searches for counterexamples, attempts proofs with a
 bounded tactic portfolio, and accepts a result *only* when the Lean 4 kernel
