@@ -14,7 +14,7 @@ USAGE:
   athanor demo       [--dir DIR] [--artifacts DIR] [--lean-root DIR]
   athanor bench      [--out DIR] [--lean-root DIR]
   athanor status     [--dir DIR]
-  athanor query <deps|dependents|def-users|unresolved|contradictions|axioms> [ID] [--dir DIR]
+  athanor query <deps|dependents|def-users|lemmas|unresolved|contradictions|axioms> [ID] [--dir DIR]
   athanor integrity  [--dir DIR]
   athanor export <FILE> [--dir DIR]
   athanor import <FILE> [--dir DIR]
@@ -313,6 +313,16 @@ fn cmd_query(args: &[String]) -> i32 {
                     }),
             )
         }
+        "lemmas" => {
+            let lemmas = pipeline::load_lemmas(&store);
+            Json::arr(lemmas.iter().map(|l| {
+                Json::obj()
+                    .with("id", Json::str(&l.id))
+                    .with("statement", Json::str(&l.statement))
+                    .with("script_lines", Json::int(l.script.lines().count() as i128))
+                    .with("structured_body", Json::bool(l.body.is_some()))
+            }))
+        }
         "unresolved" => Json::arr(store.unresolved().iter().map(|n| node_json(n))),
         "contradictions" => Json::arr(
             store
@@ -402,6 +412,25 @@ fn cmd_janus(args: &[String]) -> i32 {
         return 1;
     }
     let order = athanor::janus::recommended_order(&stats);
+    let mut shapes: Vec<String> = stats
+        .keys()
+        .filter_map(|k| k.split_once('/').map(|(shape, _)| shape.to_string()))
+        .collect();
+    shapes.sort();
+    shapes.dedup();
+    let by_shape: std::collections::BTreeMap<String, Json> = shapes
+        .iter()
+        .map(|shape| {
+            (
+                shape.clone(),
+                Json::arr(
+                    athanor::janus::recommended_order_for(&stats, shape)
+                        .into_iter()
+                        .map(Json::str),
+                ),
+            )
+        })
+        .collect();
     let out = Json::obj()
         .with(
             "strategy_stats",
@@ -415,7 +444,8 @@ fn cmd_janus(args: &[String]) -> i32 {
         .with(
             "recommended_order",
             Json::arr(order.into_iter().map(Json::str)),
-        );
+        )
+        .with("recommended_by_shape", Json::Obj(by_shape));
     println!("{}", out.to_pretty());
     0
 }

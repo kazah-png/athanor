@@ -252,3 +252,15 @@ Added after the first public commit:
   window has no counterexample, so it is recorded as **inconclusive**.
 * Demo: 10 verified / 1 refuted / 2 inconclusive, integrity OK.
 * Tests: 45 unit + 7 integration; clippy/rustfmt clean.
+
+## V. Continuation v0.7.0 — per-shape learning and broader benchmarks
+
+* JANUS stores observations globally and per goal shape; ARCHIMEDES prefers the
+  shape-specific ranking. Current top strategies: `omega` for
+  `universal_linear`, `lemma_injection` for `universal_nonlinear`.
+* `query lemmas` exposes the persistent library (10 lemmas after the demo).
+* Benchmark expanded to 11 problems (parity, binomial, open closed form):
+  11/11 formalised, 7 verified, 2 refuted, 2 inconclusive in 178.8 s.
+* Demo unchanged: 10 verified / 1 refuted / 2 inconclusive; 38 nodes,
+  36 edges, integrity OK.
+* Tests: 45 unit + 7 integration; clippy/rustfmt clean.

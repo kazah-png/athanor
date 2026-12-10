@@ -318,10 +318,16 @@ try omega",
             head.push(ordered.remove(pos));
         }
     }
+    let shape = goal_shape(statement);
+    let stat = |name: &str| {
+        prior
+            .get(&crate::janus::stat_key(shape, name))
+            .or_else(|| prior.get(name))
+    };
     let mut rest = ordered;
     rest.sort_by(|a, b| {
-        let sa = prior.get(a.name);
-        let sb = prior.get(b.name);
+        let sa = stat(a.name);
+        let sb = stat(b.name);
         let rate = |s: Option<&StrategyStat>| s.map(|x| x.success_rate()).unwrap_or(-1.0);
         let cost = |s: Option<&StrategyStat>| s.map(|x| x.mean_ms()).unwrap_or(u128::MAX / 2);
         rate(sb)

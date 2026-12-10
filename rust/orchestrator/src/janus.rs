@@ -8,7 +8,7 @@
 
 use crate::archimedes::ProofSearch;
 use crate::json::Json;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
@@ -78,26 +78,53 @@ pub fn failure_kind(reason: &str) -> &'static str {
     }
 }
 
+/// Key for shape-specific observations.
+pub fn stat_key(shape: &str, strategy: &str) -> String {
+    format!("{shape}/{strategy}")
+}
+
 pub fn collect(searches: &[ProofSearch]) -> BTreeMap<String, StrategyStat> {
     let mut stats: BTreeMap<String, StrategyStat> = BTreeMap::new();
     for search in searches {
         for attempt in &search.attempts {
-            let entry = stats.entry(attempt.strategy.clone()).or_default();
-            entry.attempts += 1;
-            entry.total_ms += attempt.duration_ms;
-            if attempt.accepted {
-                entry.successes += 1;
-            } else if let Some(reason) = &attempt.reason {
-                *entry
-                    .failure_kinds
-                    .entry(failure_kind(reason).to_string())
-                    .or_insert(0) += 1;
-            } else {
-                *entry.failure_kinds.entry("unknown".into()).or_insert(0) += 1;
+            for key in [
+                attempt.strategy.clone(),
+                stat_key(search.goal_shape, &attempt.strategy),
+            ] {
+                let entry = stats.entry(key).or_default();
+                entry.attempts += 1;
+                entry.total_ms += attempt.duration_ms;
+                if attempt.accepted {
+                    entry.successes += 1;
+                } else if let Some(reason) = &attempt.reason {
+                    *entry
+                        .failure_kinds
+                        .entry(failure_kind(reason).to_string())
+                        .or_insert(0) += 1;
+                } else {
+                    *entry.failure_kinds.entry("unknown".into()).or_insert(0) += 1;
+                }
             }
         }
     }
     stats
+}
+
+/// Strategy order for a specific goal shape, falling back to the global order
+/// when that shape has no observations yet.
+pub fn recommended_order_for(stats: &BTreeMap<String, StrategyStat>, shape: &str) -> Vec<String> {
+    let prefix = format!("{shape}/");
+    let mut specific: BTreeMap<String, StrategyStat> = BTreeMap::new();
+    for (key, value) in stats {
+        if let Some(name) = key.strip_prefix(&prefix) {
+            specific.insert(name.to_string(), value.clone());
+        }
+    }
+    if specific.is_empty() {
+        recommended_order(stats)
+    } else {
+        recommended_order(&specific)
+    }
 }
 
 /// Ranking: success rate (desc), then mean cost (asc), then name.
@@ -115,6 +142,25 @@ pub fn recommended_order(stats: &BTreeMap<String, StrategyStat>) -> Vec<String> 
 
 pub fn report(searches: &[ProofSearch]) -> Json {
     let stats = collect(searches);
+    let mut shapes: BTreeSet<String> = BTreeSet::new();
+    for key in stats.keys() {
+        if let Some((shape, _)) = key.split_once('/') {
+            shapes.insert(shape.to_string());
+        }
+    }
+    let by_shape = shapes
+        .iter()
+        .map(|shape| {
+            (
+                shape.clone(),
+                Json::arr(
+                    recommended_order_for(&stats, shape)
+                        .into_iter()
+                        .map(Json::str),
+                ),
+            )
+        })
+        .collect();
     Json::obj()
         .with(
             "strategy_stats",
@@ -129,6 +175,7 @@ pub fn report(searches: &[ProofSearch]) -> Json {
             "recommended_order",
             Json::arr(recommended_order(&stats).into_iter().map(Json::str)),
         )
+        .with("recommended_by_shape", Json::Obj(by_shape))
         .with("searches", Json::int(searches.len() as i128))
 }
 
@@ -213,14 +260,19 @@ pub fn save_stats(path: &Path, stats: &BTreeMap<String, StrategyStat>) -> std::i
 pub fn merge_stats(base: &mut BTreeMap<String, StrategyStat>, searches: &[ProofSearch]) {
     for search in searches {
         for attempt in &search.attempts {
-            let entry = base.entry(attempt.strategy.clone()).or_default();
-            entry.attempts = entry.attempts.saturating_add(1);
-            entry.total_ms = entry.total_ms.saturating_add(attempt.duration_ms);
-            if attempt.accepted {
-                entry.successes = entry.successes.saturating_add(1);
-            } else if let Some(reason) = &attempt.reason {
-                let bucket = failure_kind(reason).to_string();
-                *entry.failure_kinds.entry(bucket).or_insert(0) += 1;
+            for key in [
+                attempt.strategy.clone(),
+                stat_key(search.goal_shape, &attempt.strategy),
+            ] {
+                let entry = base.entry(key).or_default();
+                entry.attempts = entry.attempts.saturating_add(1);
+                entry.total_ms = entry.total_ms.saturating_add(attempt.duration_ms);
+                if attempt.accepted {
+                    entry.successes = entry.successes.saturating_add(1);
+                } else if let Some(reason) = &attempt.reason {
+                    let bucket = failure_kind(reason).to_string();
+                    *entry.failure_kinds.entry(bucket).or_insert(0) += 1;
+                }
             }
         }
     }
@@ -300,6 +352,11 @@ mod tests {
         assert_eq!(stats["simp"].attempts, 2);
         assert_eq!(stats["simp"].failure_kinds["kernel_rejected"], 2);
         assert_eq!(recommended_order(&stats)[0], "omega");
+        assert!(stats.contains_key("universal_linear/omega"));
+        assert_eq!(
+            recommended_order_for(&stats, "universal_linear")[0],
+            "omega"
+        );
     }
 
     #[test]

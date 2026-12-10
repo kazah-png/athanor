@@ -101,7 +101,8 @@ Status legend: **DONE** (this build), **PARTIAL**, **PLANNED**, **BLOCKED**
 ## M10 — Self-improving research strategies — PARTIAL
 - Objective: propose and evaluate new tactics/heuristics under control.
 - Foundations: benchmark-driven selection, regression detection.
-- Engineering: JANUS statistics, proposal queue, revertible changes.
+- Engineering: JANUS global + per-shape statistics, proposal queue,
+  revertible changes.
 - Verification obligations: no trusted-core modification without review,
   compilation, tests, benchmarks and explicit acceptance.
 - Evaluation: before/after benchmarks with a regression gate.

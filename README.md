@@ -73,6 +73,7 @@ cargo run --release -- status --dir artifacts/knowledge
 cargo run --release -- query related conj:odd-sum-square --dir artifacts/knowledge
 cargo run --release -- integrity --dir artifacts/knowledge
 cargo run --release -- janus
+cargo run --release -- query lemmas
 cargo run --release -- prove "∀ n : Nat, (n + 1) * (n + 1) + 1 = n * n + 2 * n + 2"
 ```
 
@@ -146,9 +147,9 @@ docs/                       architecture, epistemics, roadmap, engineering repor
 | ARCHIMEDES: portfolio, minimisation, JANUS-ordered, lemma-aware assembly | IMPLEMENTED, TESTED |
 | Lean verifier: token scan, kernel run, axiom policy | IMPLEMENTED, TESTED |
 | DAEDALUS: 4 exact experiments with seeds/environment | IMPLEMENTED, TESTED |
-| JANUS: statistics, ranking, regression detection, adaptive ordering | IMPLEMENTED, TESTED |
+| JANUS: global + per-shape statistics, ranking, regression detection | IMPLEMENTED, TESTED |
 | HERMES: Markdown + JSON reports bound to artifacts | IMPLEMENTED, TESTED |
-| Benchmarks: 8 problems, metrics, regression gate | IMPLEMENTED, EXECUTED |
+| Benchmarks: 11 problems, metrics, regression gate | IMPLEMENTED, EXECUTED |
 | AI provider layer | PARTIALLY IMPLEMENTED (no provider configured; deterministic fallback) |
 | Julia numerical experiments | BLOCKED (Julia not installed) |
 | Prolog relational search | BLOCKED (SWI-Prolog not installed) |

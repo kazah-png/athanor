@@ -7,7 +7,7 @@
 
 use crate::archimedes;
 use crate::eris::{Eris, SearchOutcome, SearchSpace};
-use crate::formula::{add, all_nat, dvd, eq, le, lit, mul, pow, sub, var, Formula};
+use crate::formula::{add, all_nat, disj, dvd, eq, le, lit, modulo, mul, pow, sub, var, Formula};
 use crate::json::Json;
 use crate::lean::Verifier;
 use crate::store::now_utc;
@@ -73,6 +73,39 @@ pub fn problems() -> Vec<BenchProblem> {
             expectation: Expectation::Provable,
             body: Some(all_nat(0, square_expansion_body())),
             window: 100,
+        },
+        BenchProblem {
+            id: "b-parity",
+            title: "Every natural is even or odd",
+            statement: "∀ n : Nat, n % 2 = 0 ∨ n % 2 = 1",
+            hints: &["omega"],
+            expectation: Expectation::Provable,
+            body: Some(all_nat(
+                0,
+                disj(
+                    eq(modulo(var(0), lit(2)), lit(0)),
+                    eq(modulo(var(0), lit(2)), lit(1)),
+                ),
+            )),
+            window: 200,
+        },
+        BenchProblem {
+            id: "b-binomial-two-vars",
+            title: "(a+b)² expansion",
+            statement: "∀ a b : Nat, (a + b) * (a + b) = a * a + 2 * a * b + b * b",
+            hints: &["ring_norm_omega_all"],
+            expectation: Expectation::Provable,
+            body: None,
+            window: 0,
+        },
+        BenchProblem {
+            id: "b-sum-closed",
+            title: "Closed form for the sum of range n",
+            statement: "∀ n : Nat, 2 * (List.range n).sum = n * (n - 1)",
+            hints: &["induction_simp_omega"],
+            expectation: Expectation::Either,
+            body: None,
+            window: 0,
         },
         BenchProblem {
             id: "b-sum-odds",
@@ -327,7 +360,7 @@ mod tests {
     #[test]
     fn suite_is_non_trivial() {
         let ps = problems();
-        assert!(ps.len() >= 8);
+        assert!(ps.len() >= 11);
         assert!(ps.iter().any(|p| p.expectation == Expectation::Refutable));
         assert!(ps.iter().any(|p| p.expectation == Expectation::Provable));
     }

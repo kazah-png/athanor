@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.7.0] — 2026-12-10
+
+### Shape-specific strategy learning
+- JANUS now records every observation both globally and per goal shape
+  (`<shape>/<strategy>`); ARCHIMEDES consults the shape-specific prior first.
+- `athanor janus` reports `recommended_by_shape`.
+
+### Benchmark coverage
+- Suite expanded to **11 problems**: parity dichotomy, two-variable binomial,
+  and the open closed-form sum are now measured.
+- Result: 11/11 formalised, 7 verified, 2 refuted, 2 inconclusive (178.8 s).
+
+### Tooling
+- `athanor query lemmas` lists the persistent lemma library.
+
 ## [0.6.0] — 2026-12-10
 
 ### New candidates and matching

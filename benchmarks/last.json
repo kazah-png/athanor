@@ -1,68 +1,149 @@
 {
-  "generated_at": "2026-12-10T05:48:34Z",
+  "generated_at": "2026-12-10T05:56:53Z",
   "janus": {
+    "recommended_by_shape": {
+      "universal_linear": [
+        "omega"
+      ],
+      "universal_nonlinear": [
+        "induction_simp_omega",
+        "simp_omega",
+        "omega",
+        "ring_norm_omega_all",
+        "induction_simp_all_omega",
+        "ring_norm_omega"
+      ]
+    },
     "recommended_order": [
+      "universal_linear/omega",
       "omega",
       "induction_simp_omega",
+      "universal_nonlinear/induction_simp_omega",
       "simp_omega",
-      "ring_norm_omega",
+      "universal_nonlinear/simp_omega",
+      "universal_nonlinear/omega",
+      "ring_norm_omega_all",
+      "universal_nonlinear/ring_norm_omega_all",
       "induction_simp_all_omega",
-      "ring_norm_omega_all"
+      "universal_nonlinear/induction_simp_all_omega",
+      "ring_norm_omega",
+      "universal_nonlinear/ring_norm_omega"
     ],
-    "searches": 8,
+    "searches": 11,
     "strategy_stats": {
       "induction_simp_all_omega": {
         "attempts": 1,
         "failure_kinds": {
           "kernel_rejected": 1
         },
-        "mean_ms": 2266,
+        "mean_ms": 1657,
         "success_rate_permille": 0,
         "successes": 0
       },
       "induction_simp_omega": {
-        "attempts": 5,
+        "attempts": 6,
         "failure_kinds": {
-          "kernel_rejected": 3
+          "kernel_rejected": 4
         },
-        "mean_ms": 2274,
-        "success_rate_permille": 400,
+        "mean_ms": 1683,
+        "success_rate_permille": 333,
         "successes": 2
       },
       "omega": {
-        "attempts": 5,
+        "attempts": 7,
         "failure_kinds": {
-          "kernel_rejected": 3
+          "kernel_rejected": 4
         },
-        "mean_ms": 2046,
-        "success_rate_permille": 400,
-        "successes": 2
+        "mean_ms": 1697,
+        "success_rate_permille": 429,
+        "successes": 3
       },
       "ring_norm_omega": {
-        "attempts": 2,
-        "failure_kinds": {
-          "kernel_rejected": 2
-        },
-        "mean_ms": 2062,
-        "success_rate_permille": 0,
-        "successes": 0
-      },
-      "ring_norm_omega_all": {
         "attempts": 3,
         "failure_kinds": {
           "kernel_rejected": 3
         },
-        "mean_ms": 2284,
+        "mean_ms": 1682,
         "success_rate_permille": 0,
         "successes": 0
       },
+      "ring_norm_omega_all": {
+        "attempts": 5,
+        "failure_kinds": {
+          "kernel_rejected": 4
+        },
+        "mean_ms": 1705,
+        "success_rate_permille": 200,
+        "successes": 1
+      },
       "simp_omega": {
-        "attempts": 4,
+        "attempts": 5,
+        "failure_kinds": {
+          "kernel_rejected": 4
+        },
+        "mean_ms": 1688,
+        "success_rate_permille": 200,
+        "successes": 1
+      },
+      "universal_linear/omega": {
+        "attempts": 2,
+        "failure_kinds": {},
+        "mean_ms": 1697,
+        "success_rate_permille": 1000,
+        "successes": 2
+      },
+      "universal_nonlinear/induction_simp_all_omega": {
+        "attempts": 1,
+        "failure_kinds": {
+          "kernel_rejected": 1
+        },
+        "mean_ms": 1657,
+        "success_rate_permille": 0,
+        "successes": 0
+      },
+      "universal_nonlinear/induction_simp_omega": {
+        "attempts": 6,
+        "failure_kinds": {
+          "kernel_rejected": 4
+        },
+        "mean_ms": 1683,
+        "success_rate_permille": 333,
+        "successes": 2
+      },
+      "universal_nonlinear/omega": {
+        "attempts": 5,
+        "failure_kinds": {
+          "kernel_rejected": 4
+        },
+        "mean_ms": 1697,
+        "success_rate_permille": 200,
+        "successes": 1
+      },
+      "universal_nonlinear/ring_norm_omega": {
+        "attempts": 3,
         "failure_kinds": {
           "kernel_rejected": 3
         },
-        "mean_ms": 2108,
-        "success_rate_permille": 250,
+        "mean_ms": 1682,
+        "success_rate_permille": 0,
+        "successes": 0
+      },
+      "universal_nonlinear/ring_norm_omega_all": {
+        "attempts": 5,
+        "failure_kinds": {
+          "kernel_rejected": 4
+        },
+        "mean_ms": 1705,
+        "success_rate_permille": 200,
+        "successes": 1
+      },
+      "universal_nonlinear/simp_omega": {
+        "attempts": 5,
+        "failure_kinds": {
+          "kernel_rejected": 4
+        },
+        "mean_ms": 1688,
+        "success_rate_permille": 200,
         "successes": 1
       }
     }
@@ -70,11 +151,11 @@
   "lean_version": "Lean (version 4.36.0, x86_64-w64-windows-gnu, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, Release)",
   "metrics": {
     "counterexamples": 2,
-    "formalized": 8,
-    "problems": 8,
+    "formalized": 11,
+    "problems": 11,
     "refuted": 2,
-    "total_ms": 168976,
-    "verified": 5
+    "total_ms": 178805,
+    "verified": 7
   },
   "policy_source": "lean-cli",
   "problems": [
@@ -82,7 +163,7 @@
       "certificate_accepted": false,
       "counterexample_found": false,
       "detail": "kernel accepted `omega`",
-      "duration_ms": 9521,
+      "duration_ms": 8797,
       "expectation": "provable",
       "formalized": true,
       "id": "b-even",
@@ -95,7 +176,7 @@
       "certificate_accepted": false,
       "counterexample_found": false,
       "detail": "kernel accepted `simp_omega`",
-      "duration_ms": 15200,
+      "duration_ms": 14408,
       "expectation": "provable",
       "formalized": true,
       "id": "b-square-expansion",
@@ -107,8 +188,47 @@
     {
       "certificate_accepted": false,
       "counterexample_found": false,
+      "detail": "kernel accepted `omega`",
+      "duration_ms": 8548,
+      "expectation": "provable",
+      "formalized": true,
+      "id": "b-parity",
+      "outcome": "verified",
+      "proof_attempts": 1,
+      "proof_verified": true,
+      "title": "Every natural is even or odd"
+    },
+    {
+      "certificate_accepted": false,
+      "counterexample_found": false,
+      "detail": "kernel accepted `ring_norm_omega_all`",
+      "duration_ms": 20033,
+      "expectation": "provable",
+      "formalized": true,
+      "id": "b-binomial-two-vars",
+      "outcome": "verified",
+      "proof_attempts": 1,
+      "proof_verified": true,
+      "title": "(a+b)² expansion"
+    },
+    {
+      "certificate_accepted": false,
+      "counterexample_found": false,
+      "detail": "no proof in 5 attempts; no counterexample in window 0",
+      "duration_ms": 17085,
+      "expectation": "either",
+      "formalized": true,
+      "id": "b-sum-closed",
+      "outcome": "inconclusive",
+      "proof_attempts": 5,
+      "proof_verified": false,
+      "title": "Closed form for the sum of range n"
+    },
+    {
+      "certificate_accepted": false,
+      "counterexample_found": false,
       "detail": "kernel accepted `induction_simp_omega`",
-      "duration_ms": 30413,
+      "duration_ms": 22509,
       "expectation": "provable",
       "formalized": true,
       "id": "b-sum-odds",
@@ -121,7 +241,7 @@
       "certificate_accepted": false,
       "counterexample_found": false,
       "detail": "kernel accepted `omega`",
-      "duration_ms": 12300,
+      "duration_ms": 8398,
       "expectation": "provable",
       "formalized": true,
       "id": "b-comm-add",
@@ -134,7 +254,7 @@
       "certificate_accepted": true,
       "counterexample_found": true,
       "detail": "witness [40]; certificate accepted",
-      "duration_ms": 25662,
+      "duration_ms": 19799,
       "expectation": "refutable",
       "formalized": true,
       "id": "b-euler-prime",
@@ -147,7 +267,7 @@
       "certificate_accepted": true,
       "counterexample_found": true,
       "detail": "witness [1]; certificate accepted",
-      "duration_ms": 25188,
+      "duration_ms": 19680,
       "expectation": "refutable",
       "formalized": true,
       "id": "b-false-square",
@@ -160,7 +280,7 @@
       "certificate_accepted": false,
       "counterexample_found": false,
       "detail": "no proof in 5 attempts; no counterexample in window 300",
-      "duration_ms": 22266,
+      "duration_ms": 17037,
       "expectation": "either",
       "formalized": true,
       "id": "b-div-six",
@@ -173,7 +293,7 @@
       "certificate_accepted": false,
       "counterexample_found": false,
       "detail": "kernel accepted `induction_simp_omega`",
-      "duration_ms": 28424,
+      "duration_ms": 22506,
       "expectation": "either",
       "formalized": true,
       "id": "b-square-dominates",
