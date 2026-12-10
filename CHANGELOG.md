@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.6.0] — 2026-12-10
+
+### New candidates and matching
+- Added a two-variable binomial theorem `(a+b)² = a²+2ab+b²`, proved by the
+  new `ring_norm_omega_all` strategy (introduces all binders and normalises
+  with associativity/commutativity before `omega`).
+- Added a parity dichotomy `∀ n, n % 2 = 0 ∨ n % 2 = 1`, proved by `omega`.
+- Added a swapped-variable binomial corollary `(x+y)² = y²+2yx+x²`, proved in
+  one attempt by two-variable structural matching against the `a,b` lemma.
+- Lemma injection now introduces all binders and rewrites modulo AC.
+- Added the open candidate `2·Σ = n(n−1)`; the portfolio cannot prove it and it
+  is recorded as **inconclusive** (no counterexample in the data window).
+
+### Results
+- Demo: **10 kernel-verified, 1 refuted, 2 inconclusive**, integrity OK.
+
 ## [0.5.0] — 2026-12-09
 
 ### Lemma matching by unification

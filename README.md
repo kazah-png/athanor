@@ -34,6 +34,10 @@ Real output of `athanor demo` (Lean 4.36.0, 2026-12-09):
 | (n+1)² + 1 = n²+2n+2 | `formally_verified` | proved in one attempt by inlining the verified square lemma |
 | Σ range n ≤ n² | `formally_verified` | induction + normalisation, kernel-accepted (combinatorics) |
 | (m+1)² + 3 = m²+2m+4 | `formally_verified` | lemma stated with binder `n`, matched structurally, one attempt |
+| n % 2 = 0 ∨ n % 2 = 1 | `formally_verified` | `omega`, kernel-accepted |
+| (a+b)² = a²+2ab+b² | `formally_verified` | AC normalisation + `omega`, kernel-accepted |
+| (x+y)² = y²+2yx+x² | `formally_verified` | two-variable lemma matching, one attempt |
+| 2·Σ range n = n(n−1) | `inconclusive` | no proof in 6 attempts; no counterexample in the data window |
 | n² + n + 41 is prime for all n | `refuted` | witness n = 40; kernel-checked `evalB … = some false` certificate |
 | 6 ∣ n³ − n | `inconclusive` | no proof in 6 bounded attempts; no counterexample in 0..=200 |
 
@@ -137,7 +141,7 @@ docs/                       architecture, epistemics, roadmap, engineering repor
 | `evalB_correct` (evaluator soundness) | IMPLEMENTED, COMPILED, FORMALLY VERIFIED |
 | Knowledge graph: persistence, revisions, queries, integrity | IMPLEMENTED, TESTED |
 | Transition-table parity Lean ↔ Rust | IMPLEMENTED, TESTED |
-| PROMETHEUS: 9 deterministic generators | IMPLEMENTED, TESTED |
+| PROMETHEUS: 13 deterministic generators | IMPLEMENTED, TESTED |
 | ERIS: exhaustive/random search, shrinking, Lean certificates | IMPLEMENTED, TESTED (kernel-accepted certificate) |
 | ARCHIMEDES: portfolio, minimisation, JANUS-ordered, lemma-aware assembly | IMPLEMENTED, TESTED |
 | Lean verifier: token scan, kernel run, axiom policy | IMPLEMENTED, TESTED |

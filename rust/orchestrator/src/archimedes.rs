@@ -194,6 +194,15 @@ pub fn strategies_for(statement: &str, hints: &[String]) -> Vec<Strategy> {
             script: format!("intro {v}\n{NORMALIZE}\nomega"),
         });
         all.push(Strategy {
+            name: "ring_norm_omega_all",
+            script: "intros
+simp only [Nat.mul_add, Nat.add_mul, Nat.mul_succ, Nat.mul_one,
+           Nat.one_mul, Nat.mul_comm, Nat.mul_left_comm, Nat.mul_assoc,
+           Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] at *
+omega"
+                .into(),
+        });
+        all.push(Strategy {
             name: "ring_norm_omega",
             script: format!(
                 "intro {v}\nsimp only [Nat.mul_add, Nat.add_mul, Nat.mul_succ, Nat.mul_one,\n\
@@ -265,7 +274,6 @@ pub fn strategies_for_with_prior(
     // Lemma-aware assembly: inline applicable verified universal lemmas as a
     // local `have` and rewrite with it. The inlined proof is recompiled as part
     // of the candidate, so this adds no trust surface.
-    let v = first_binder(statement);
     for lemma in lemmas {
         let applicable = match (&lemma.body, target_body) {
             (Some(lb), Some(tb)) => match lb.lhs_term() {
@@ -290,11 +298,11 @@ pub fn strategies_for_with_prior(
 ",
             );
         let script = format!(
-            "intro {v}
+            "intros
 -- athanor-lemma:{}
 have h_lemma : {} := by
 {}
-simp only [h_lemma] at *
+simp only [h_lemma, Nat.mul_comm, Nat.mul_left_comm, Nat.mul_assoc, Nat.add_comm, Nat.add_left_comm, Nat.add_assoc] at *
 try omega",
             lemma.id, lemma.statement, indented
         );

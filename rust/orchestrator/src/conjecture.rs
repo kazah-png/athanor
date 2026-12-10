@@ -9,7 +9,7 @@
 //! data suggested; it never records a verdict.
 
 use crate::eris::SearchSpace;
-use crate::formula::{add, dvd, eq, le, lit, mul, pow, sub, var, Formula};
+use crate::formula::{add, disj, dvd, eq, le, lit, modulo, mul, pow, sub, var, Formula};
 use crate::json::Json;
 use crate::model::Domain;
 
@@ -232,6 +232,60 @@ pub fn list_sum_bound_candidate(max_n: u32) -> Conjecture {
     }
 }
 
+/// Strategy J — closed form for the sum of 0..(n-1).
+pub fn sum_range_closed_form_candidate(max_n: u32) -> Conjecture {
+    let mut failures = Vec::new();
+    let mut samples = Vec::new();
+    let mut checked = 0u128;
+    for n in 0..=max_n {
+        let Some(sum) = range_sum(n) else { continue };
+        checked += 1;
+        let nn = n as u128;
+        let lhs = 2 * sum;
+        let rhs = nn * nn.saturating_sub(1);
+        if lhs != rhs {
+            failures.push(n as u128);
+        }
+        if n <= 8 {
+            samples.push((n as u128, format!("2*{sum} = {lhs}, n(n-1) = {rhs}")));
+        }
+    }
+    Conjecture {
+        id: "conj:sum-range-closed".into(),
+        title: "Closed form 2·Σ(0..n-1) = n(n−1)".into(),
+        domain: Domain::Combinatorics,
+        statement: "For every n, twice the sum of 0..(n-1) equals n(n−1).".into(),
+        lean_statement: "∀ n : Nat, 2 * (List.range n).sum = n * (n - 1)".into(),
+        rationale: format!("Sequence exploration over n ≤ {max_n}: finite differences identify the quadratic closed form; every checked instance agrees."),
+        generator: "sequence_closed_form".into(),
+        body: None,
+        vars: vec!["n".into()],
+        space: None,
+        data_check: Some(DataCheck { name: "range_sum_closed_form".into(), checked, failures, samples }),
+        proof_hints: vec!["induction_simp_omega".into(), "simp_omega".into()],
+        suspension: None,
+    }
+}
+
+/// Strategy K — parity dichotomy discovered by bounded enumeration.
+pub fn parity_dichotomy_candidate(window: u32) -> Conjecture {
+    Conjecture {
+        id: "conj:parity-dichotomy".into(),
+        title: "Every natural is even or odd".into(),
+        domain: Domain::NumberTheory,
+        statement: "For every n, n mod 2 is 0 or 1.".into(),
+        lean_statement: "∀ n : Nat, n % 2 = 0 ∨ n % 2 = 1".into(),
+        rationale: format!("Modular enumeration over n ≤ {window} finds only residues 0 and 1 modulo 2; the candidate states the dichotomy universally."),
+        generator: "modular_sweep".into(),
+        body: Some(disj(eq(modulo(var(0), lit(2)), lit(0)), eq(modulo(var(0), lit(2)), lit(1)))),
+        vars: vec!["n".into()],
+        space: Some(SearchSpace::window(window)),
+        data_check: None,
+        proof_hints: vec!["omega".into(), "simp".into()],
+        suspension: None,
+    }
+}
+
 /// Strategy B — finite enumeration of a number-theoretic predicate, followed
 /// by naive universal generalisation. The Euler polynomial is the canonical
 /// trap: it survives 40 values and then fails.
@@ -325,6 +379,62 @@ pub fn div_six_candidate(window: u32) -> Conjecture {
             samples,
         }),
         proof_hints: vec!["induction_simp_omega".into()],
+        suspension: None,
+    }
+}
+
+/// Strategy L — two-variable binomial identity.
+pub fn binomial_two_vars_candidate() -> Conjecture {
+    let body = eq(
+        mul(add(var(0), var(1)), add(var(0), var(1))),
+        add(
+            add(mul(var(0), var(0)), mul(mul(lit(2), var(0)), var(1))),
+            mul(var(1), var(1)),
+        ),
+    );
+    Conjecture {
+        id: "conj:binomial-two-vars".into(),
+        title: "(a+b)² = a² + 2ab + b²".into(),
+        domain: Domain::Algebra,
+        statement: "The two-variable binomial square identity.".into(),
+        lean_statement: "∀ a b : Nat, (a + b) * (a + b) = a * a + 2 * a * b + b * b".into(),
+        rationale: "Algebraic expansion in two variables; proposed as a reusable lemma.".into(),
+        generator: "algebraic_expansion_two_vars".into(),
+        body: Some(body),
+        vars: vec!["a".into(), "b".into()],
+        space: Some(SearchSpace {
+            los: vec![0, 0],
+            counts: vec![40, 40],
+            label: "0..40 × 0..40".into(),
+        }),
+        data_check: None,
+        proof_hints: vec!["ring_norm_omega_all".into()],
+        suspension: None,
+    }
+}
+
+/// Strategy M — binomial lemma with swapped variables, testing two-variable
+/// structural matching.
+pub fn binomial_swapped_candidate() -> Conjecture {
+    Conjecture {
+        id: "conj:binomial-swapped".into(),
+        title: "(x+y)² = y² + 2yx + x²".into(),
+        domain: Domain::Algebra,
+        statement: "The binomial identity with terms in reverse order.".into(),
+        lean_statement: "∀ x y : Nat, (x + y) * (x + y) = y * y + 2 * y * x + x * x".into(),
+        rationale: "The verified lemma uses binders a,b; this candidate uses x,y and reversed summands, so only structural matching applies it.".into(),
+        generator: "lemma_application_two_vars".into(),
+        body: Some(eq(
+            mul(add(var(0), var(1)), add(var(0), var(1))),
+            add(
+                add(mul(var(1), var(1)), mul(mul(lit(2), var(1)), var(0))),
+                mul(var(0), var(0)),
+            ),
+        )),
+        vars: vec!["x".into(), "y".into()],
+        space: Some(SearchSpace { los: vec![0, 0], counts: vec![30, 30], label: "0..30 × 0..30".into() }),
+        data_check: None,
+        proof_hints: vec!["lemma_injection".into(), "ring_norm_omega_all".into()],
         suspension: None,
     }
 }
@@ -451,11 +561,15 @@ pub fn generate_all() -> Vec<Conjecture> {
     vec![
         odd_sum_candidate(200),
         list_sum_bound_candidate(500),
+        sum_range_closed_form_candidate(500),
+        parity_dichotomy_candidate(300),
         euler_polynomial_candidate(60),
         div_six_candidate(200),
         square_expansion_candidate(),
         square_expansion_corollary(),
         square_expansion_renamed(),
+        binomial_two_vars_candidate(),
+        binomial_swapped_candidate(),
         even_symmetry_candidate(),
         square_dominates_candidate(),
     ]

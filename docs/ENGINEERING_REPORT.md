@@ -240,3 +240,15 @@ Added after the first public commit:
   now reports 7 verified / 1 refuted / 1 inconclusive, integrity OK.
 * Benchmark stable at 5 verified / 2 refuted / 1 inconclusive in 132.0 s.
 * Tests: 45 unit + 7 integration; clippy/rustfmt clean.
+
+## U. Continuation v0.6.0 — two-variable algebra and modular parity
+
+* `ring_norm_omega_all` introduces every binder and normalises with AC before
+  `omega`; it proves the two-variable binomial identity.
+* Parity dichotomy proved by `omega`.
+* Two-variable lemma matching demonstrated: the `a,b` binomial lemma proves a
+  `x,y` statement with reversed summands in one attempt.
+* New open candidate `2·Σ = n(n−1)`: six bounded attempts fail and the data
+  window has no counterexample, so it is recorded as **inconclusive**.
+* Demo: 10 verified / 1 refuted / 2 inconclusive, integrity OK.
+* Tests: 45 unit + 7 integration; clippy/rustfmt clean.
