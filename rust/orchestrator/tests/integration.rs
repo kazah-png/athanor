@@ -395,3 +395,50 @@ fn every_seeded_foundation_passes_the_kernel_audit() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn graph_certificates_and_fact_proofs_pass_the_kernel() {
+    use athanor::graphs::{self, Fact, GraphSearch, Invariant, Relation, Window};
+    let v = verifier();
+    // A false bound learned from tiny graphs is refuted with a kernel certificate.
+    let bad = Relation::Le(Invariant::Edges, Invariant::Vertices);
+    let GraphSearch::Counterexample { witness, .. } =
+        graphs::falsify(bad, Window::VALIDATION, 1, 0)
+    else {
+        panic!("expected a counterexample");
+    };
+    let cert = v
+        .verify(&graphs::certificate(bad, &witness, "it_graph_refute"))
+        .unwrap();
+    assert!(
+        cert.accepted,
+        "{:?}\n{}",
+        cert.rejected_reason, cert.diagnostics
+    );
+
+    // The handshake relation follows from the audited library fact.
+    let hs = Relation::Double(Invariant::DegreeSum, Invariant::Edges);
+    let fact = Fact {
+        node_id: "thm:handshake".into(),
+        proof_name: "Athanor.Graph.handshake".into(),
+        args: "g n hg".into(),
+    };
+    let ok = v
+        .verify(&athanor::lean::ProofRequest {
+            theorem_name: "it_graph_handshake".into(),
+            statement: hs.lean_statement(),
+            script: graphs::fact_script(&[fact]),
+        })
+        .unwrap();
+    assert!(ok.accepted, "{:?}\n{}", ok.rejected_reason, ok.diagnostics);
+
+    // Without the fact, bare omega cannot prove it: the fact is load-bearing.
+    let bare = v
+        .verify(&athanor::lean::ProofRequest {
+            theorem_name: "it_graph_bare".into(),
+            statement: hs.lean_statement(),
+            script: graphs::fact_script(&[]),
+        })
+        .unwrap();
+    assert!(!bare.accepted);
+}

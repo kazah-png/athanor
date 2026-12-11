@@ -11,6 +11,7 @@ pub mod conjecture;
 pub mod daedalus;
 pub mod eris;
 pub mod formula;
+pub mod graphs;
 pub mod hermes;
 pub mod janus;
 pub mod json;

@@ -8,34 +8,34 @@
     "total_ms": 18693
   },
   "induction_simp_all_omega": {
-    "attempts": 33,
+    "attempts": 39,
     "failure_kinds": {
-      "kernel_rejected": 33
+      "kernel_rejected": 39
     },
     "successes": 0,
-    "total_ms": 67890
+    "total_ms": 80439
   },
   "induction_simp_omega": {
-    "attempts": 84,
+    "attempts": 99,
     "failure_kinds": {
-      "kernel_rejected": 40
+      "kernel_rejected": 46
     },
-    "successes": 44,
-    "total_ms": 166165
+    "successes": 53,
+    "total_ms": 198542
   },
   "lemma_injection": {
-    "attempts": 16,
+    "attempts": 25,
     "failure_kinds": {},
-    "successes": 16,
-    "total_ms": 29659
+    "successes": 25,
+    "total_ms": 55733
   },
   "omega": {
-    "attempts": 72,
+    "attempts": 84,
     "failure_kinds": {
-      "kernel_rejected": 40
+      "kernel_rejected": 46
     },
-    "successes": 32,
-    "total_ms": 143289
+    "successes": 38,
+    "total_ms": 170786
   },
   "rfl": {
     "attempts": 5,
@@ -46,20 +46,20 @@
     "total_ms": 11220
   },
   "ring_norm_omega": {
-    "attempts": 30,
+    "attempts": 36,
     "failure_kinds": {
-      "kernel_rejected": 30
+      "kernel_rejected": 36
     },
     "successes": 0,
-    "total_ms": 56452
+    "total_ms": 70071
   },
   "ring_norm_omega_all": {
-    "attempts": 15,
+    "attempts": 24,
     "failure_kinds": {
-      "kernel_rejected": 11
+      "kernel_rejected": 17
     },
-    "successes": 4,
-    "total_ms": 27463
+    "successes": 7,
+    "total_ms": 47760
   },
   "simp": {
     "attempts": 11,
@@ -70,71 +70,71 @@
     "total_ms": 22394
   },
   "simp_omega": {
-    "attempts": 58,
+    "attempts": 67,
     "failure_kinds": {
-      "kernel_rejected": 37
+      "kernel_rejected": 43
     },
-    "successes": 21,
-    "total_ms": 116345
+    "successes": 24,
+    "total_ms": 138080
   },
   "universal_linear/omega": {
-    "attempts": 4,
+    "attempts": 7,
     "failure_kinds": {},
-    "successes": 4,
-    "total_ms": 6667
+    "successes": 7,
+    "total_ms": 12810
   },
   "universal_nonlinear/induction_simp_all_omega": {
-    "attempts": 5,
+    "attempts": 11,
     "failure_kinds": {
-      "kernel_rejected": 5
+      "kernel_rejected": 11
     },
     "successes": 0,
-    "total_ms": 8000
+    "total_ms": 20549
   },
   "universal_nonlinear/induction_simp_omega": {
-    "attempts": 16,
+    "attempts": 31,
     "failure_kinds": {
-      "kernel_rejected": 8
+      "kernel_rejected": 14
     },
-    "successes": 8,
-    "total_ms": 26919
+    "successes": 17,
+    "total_ms": 59296
   },
   "universal_nonlinear/lemma_injection": {
-    "attempts": 6,
+    "attempts": 15,
     "failure_kinds": {},
-    "successes": 6,
-    "total_ms": 10259
+    "successes": 15,
+    "total_ms": 36333
   },
   "universal_nonlinear/omega": {
-    "attempts": 11,
+    "attempts": 20,
     "failure_kinds": {
-      "kernel_rejected": 8
+      "kernel_rejected": 14
     },
-    "successes": 3,
-    "total_ms": 18475
+    "successes": 6,
+    "total_ms": 39829
   },
   "universal_nonlinear/ring_norm_omega": {
-    "attempts": 7,
+    "attempts": 13,
     "failure_kinds": {
-      "kernel_rejected": 7
+      "kernel_rejected": 13
     },
     "successes": 0,
-    "total_ms": 11428
+    "total_ms": 25047
   },
   "universal_nonlinear/ring_norm_omega_all": {
-    "attempts": 11,
+    "attempts": 20,
     "failure_kinds": {
-      "kernel_rejected": 8
+      "kernel_rejected": 14
     },
-    "successes": 3,
-    "total_ms": 18753
+    "successes": 6,
+    "total_ms": 39050
   },
   "universal_nonlinear/simp_omega": {
-    "attempts": 11,
+    "attempts": 20,
     "failure_kinds": {
-      "kernel_rejected": 8
+      "kernel_rejected": 14
     },
-    "successes": 3,
-    "total_ms": 18385
+    "successes": 6,
+    "total_ms": 40120
   }
 }

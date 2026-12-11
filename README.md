@@ -134,7 +134,7 @@ Athanor/                    trusted Lean core
   Logic/Formula.lean        term/formula language, evalB, soundness proofs
   Verification/Trust.lean   axiom policy, forbidden tokens, provenance
   Examples/Foundation.lean  genuine theorems (odd sums, 41 prime, 1681 composite)
-  Graph/EdgeList.lean       edge-list multigraphs, degrees, handshake lemma
+  Graph/EdgeList.lean       edge-list multigraphs, degrees, handshake lemma, odd-count parity
   CLI.lean                  emits epistemic table + policy as JSON
 rust/orchestrator/          PROMETHEUS, ERIS, ARCHIMEDES, DAEDALUS, JANUS, HERMES
 python/integrations/        provider-independent AI adapter (deterministic fallback)
@@ -149,6 +149,7 @@ docs/                       architecture, epistemics, roadmap, engineering repor
 | Lean core: epistemic model + proved invariants | IMPLEMENTED, COMPILED, FORMALLY VERIFIED, TESTED |
 | `evalB_correct` (evaluator soundness) | IMPLEMENTED, COMPILED, FORMALLY VERIFIED |
 | Graph theory: degrees, handshake lemma, even degree sum | IMPLEMENTED, COMPILED, FORMALLY VERIFIED |
+| Graph research loop: invariant conjectures, exhaustive+random falsification, fact-based proofs, minimisation | IMPLEMENTED, TESTED |
 | Foundation audit: registry statements/axioms re-checked by the kernel | IMPLEMENTED, TESTED (tampering detected) |
 | Knowledge graph: persistence, revisions, queries, integrity | IMPLEMENTED, TESTED |
 | Transition-table parity Lean ↔ Rust | IMPLEMENTED, TESTED |

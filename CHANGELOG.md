@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.9.0] — 2026-12-11
+
+### Graph-theory research loop (`graphs.rs`)
+- PROMETHEUS: five invariants (vertices, edges, degree sum, odd-degree count,
+  loops), each with a Rust evaluator and a Lean term; four relation templates
+  (`even`, `= 2·`, `≤`, `≤ 2·`). A candidate is the strongest template per
+  invariant pair that holds on every graph of a training window
+  (≤ 2 vertices, ≤ 2 edges; 25 edge lists). 11 candidates.
+- ERIS: exhaustive validation window (≤ 4 vertices, ≤ 4 edges; 77,633 edge
+  lists, containing the training window) then 20,000 seeded random graphs up
+  to 8 vertices / 12 edges. Witnesses become kernel certificates
+  (`¬ ∀ …` by instantiation + `decide`).
+- ARCHIMEDES: generic portfolio — `omega`, each audited library fact as a
+  hypothesis, all facts — followed by **dependency minimisation** (drop a fact,
+  re-verify). Facts are read from the knowledge graph (`graph_fact_args`).
+- Rediscovered statements are linked `EquivalentTo` the existing node.
+
+### Lean library
+- `loopCount`, `oddCount`; hand-written lemmas `oddCount_parity` and
+  `loopCount_le_length` (documented as such).
+
+### Results
+- Graph run: 6 verified, 2 refuted (1 vertex, 3 loops), 3 inconclusive.
+- Demo total: 16 verified / 3 refuted / 5 inconclusive; audit 11/11;
+  69 nodes, 101 edges; integrity OK. Demo wall time ≈ 10 min.
+- The foundation audit caught a wrong hand-recorded axiom set
+  (`loopCount_le_length` does not use `Classical.choice`); fixed.
+
+### Tests
+- 48 unit + 10 integration tests.
+
 ## [0.8.0] — 2026-12-11
 
 ### Graph theory (first formalisation)

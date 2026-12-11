@@ -281,3 +281,36 @@ Added after the first public commit:
 * Demo: 10 verified / 1 refuted / 2 inconclusive; 44 nodes, 43 edges;
   integrity OK.
 * Tests: 45 unit + 9 integration; clippy/rustfmt clean.
+
+## X. Continuation v0.9.0 — graph conjectures end to end
+
+Pipeline: training window (25 edge lists) → 11 candidates → validation
+window (77,633 edge lists, exhaustive) + 20,000 seeded random graphs →
+kernel.
+
+| Conjecture | Outcome | Evidence |
+|---|---|---|
+| degree sum even | `formally_verified` | `handshake`; rediscovery of `thm:degree-sum-even` (EquivalentTo) |
+| odd-degree count even | `formally_verified` | `handshake` + `oddCount_parity` (minimised from 3 facts) |
+| edges ≤ degree sum | `formally_verified` | `handshake` |
+| degree sum = 2·edges | `formally_verified` | `handshake` (restatement of the library lemma) |
+| loops ≤ edges | `formally_verified` | `loopCount_le_length` (restatement) |
+| loops ≤ degree sum | `formally_verified` | `handshake` + `loopCount_le_length` |
+| edges ≤ 2·vertices | `refuted` | `[(0,0),(0,0),(0,0)]`, n = 1; kernel certificate |
+| loops ≤ 2·vertices | `refuted` | same witness; kernel certificate |
+| odd count ≤ vertices | `inconclusive` | no counterexample; no fact-based proof |
+| odd count ≤ 2·edges | `inconclusive` | idem |
+| odd count ≤ degree sum | `inconclusive` | idem |
+
+Honest reading: none of these is new mathematics. The two refutations are
+genuine over-generalisations from the training window, caught by the larger
+window. Two key lemmas (`oddCount_parity`, `loopCount_le_length`) were written
+by hand; the system composed them, it did not discover them.
+
+The foundation audit caught a mistake made while seeding: the axiom set of
+`loopCount_le_length` was recorded as classical; the kernel reports only
+`propext`, `Quot.sound`. Fixed in the registry.
+
+Tests: 48 unit + 10 integration; clippy/rustfmt clean. Demo wall time ≈ 10 min
+on this machine (dominated by Lean checks). Benchmark not re-run: the numeric
+proof path is unchanged.

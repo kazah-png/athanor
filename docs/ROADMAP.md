@@ -108,7 +108,7 @@ Status legend: **DONE** (this build), **PARTIAL**, **PLANNED**, **BLOCKED**
 - Evaluation: before/after benchmarks with a regression gate.
 - Failure: uncontrolled self-modification.
 
-## M11 — Cross-domain discovery — STARTED (graph theory formalised)
+## M11 — Cross-domain discovery — STARTED (graph theory: formalised library + conjecture loop)
 - Objective: transfer patterns between number theory, combinatorics, algebra
   and graphs.
 - Foundations: analogy operators over structures and invariants.

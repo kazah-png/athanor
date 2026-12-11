@@ -96,6 +96,41 @@ theorem wellFormedB_spec (g : EdgeList) (n : Nat) :
     wellFormedB g n = true ↔ WellFormed g n := by
   simp [wellFormedB, WellFormed, List.all_eq_true]
 
+/-- Number of loops `(v, v)`. -/
+def loopCount : EdgeList → Nat
+  | [] => 0
+  | e :: g => loopCount g + ind (e.1 == e.2)
+
+/-- Number of vertices in `0 … n-1` with odd degree. -/
+def oddCount (g : EdgeList) : Nat → Nat
+  | 0 => 0
+  | n + 1 => oddCount g n + ind (degree g n % 2 == 1)
+
+/-- Parity bridge (hand-written library lemma): the number of odd-degree
+vertices has the same parity as the degree sum. It says nothing about the
+value of either quantity; combining it with other facts is left to search. -/
+theorem oddCount_parity (g : EdgeList) :
+    ∀ n, oddCount g n % 2 = degreeSum g n % 2 := by
+  intro n
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    simp only [oddCount, degreeSum, ind]
+    by_cases h : degree g n % 2 = 1
+    · simp [h]
+      omega
+    · simp [h]
+      omega
+
+/-- Loops are edges. -/
+theorem loopCount_le_length : ∀ g : EdgeList, loopCount g ≤ g.length := by
+  intro g
+  induction g with
+  | nil => simp [loopCount]
+  | cons e g ih =>
+    simp only [loopCount, ind, List.length_cons]
+    split <;> omega
+
 /-- Concrete check by evaluation: a triangle with a loop on vertex 0. -/
 example : degreeSum [(0, 1), (1, 2), (2, 0), (0, 0)] 3 = 8 := by decide
 

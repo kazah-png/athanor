@@ -15,10 +15,11 @@ use crate::archimedes;
 use crate::conjecture::{self, Conjecture};
 use crate::daedalus;
 use crate::eris::{Eris, SearchOutcome};
+use crate::graphs;
 use crate::hermes;
 use crate::janus::{self, StrategyStat};
 use crate::json::Json;
-use crate::lean::{Toolchain, Verifier};
+use crate::lean::{ProofRequest, Toolchain, Verifier};
 use crate::model::{Domain, Edge, Kind, Node, Relation, Status};
 use crate::store::{now_utc, Store, StoreError};
 use std::collections::BTreeMap;
@@ -30,6 +31,9 @@ const GRAPH_FILE: &str = "Athanor/Graph/EdgeList.lean";
 
 /// A theorem of the trusted Lean library, as registered in the graph.
 struct LibraryTheorem {
+    /// Arguments instantiating the theorem in the context `g n hg`, when it
+    /// may be offered to graph proof search as a hypothesis.
+    fact_args: Option<&'static str>,
     id: &'static str,
     title: &'static str,
     statement: &'static str,
@@ -44,7 +48,19 @@ struct LibraryTheorem {
 /// The statements and axiom sets recorded here are claims about the trusted
 /// library; `audit_foundations` re-checks every one of them with the kernel.
 fn seed_graph_theory(store: &mut Store) -> Result<(), StoreError> {
-    let defs: [(&str, &str, &str, &str); 3] = [
+    let defs: [(&str, &str, &str, &str); 5] = [
+        (
+            "def:graph-odd-count",
+            "Number of odd-degree vertices",
+            "Count of v < n whose degree is odd.",
+            "Athanor.Graph.oddCount : Athanor.Graph.EdgeList → Nat → Nat",
+        ),
+        (
+            "def:graph-loop-count",
+            "Number of loops",
+            "Count of edges (v, v).",
+            "Athanor.Graph.loopCount : Athanor.Graph.EdgeList → Nat",
+        ),
         (
             "def:graph-degree",
             "Vertex degree in an edge list",
@@ -83,6 +99,7 @@ fn seed_graph_theory(store: &mut Store) -> Result<(), StoreError> {
     }
     let theorems = [
         LibraryTheorem {
+            fact_args: Some("g n hg"),
             id: "thm:handshake",
             title: "Handshake lemma (edge lists)",
             statement: "In a well-formed multigraph on n vertices the degree sum is twice the number of edges.",
@@ -92,6 +109,7 @@ fn seed_graph_theory(store: &mut Store) -> Result<(), StoreError> {
             uses: &["def:graph-degree-sum", "def:graph-well-formed"],
         },
         LibraryTheorem {
+            fact_args: None,
             id: "thm:degree-sum-even",
             title: "The degree sum is even",
             statement: "Corollary of the handshake lemma.",
@@ -101,6 +119,7 @@ fn seed_graph_theory(store: &mut Store) -> Result<(), StoreError> {
             uses: &["def:graph-degree-sum", "def:graph-well-formed"],
         },
         LibraryTheorem {
+            fact_args: None,
             id: "thm:well-formed-decidable",
             title: "Executable well-formedness check is correct",
             statement: "wellFormedB g n = true ↔ WellFormed g n.",
@@ -109,8 +128,29 @@ fn seed_graph_theory(store: &mut Store) -> Result<(), StoreError> {
             proof_name: "Athanor.Graph.wellFormedB_spec",
             uses: &["def:graph-well-formed"],
         },
+        LibraryTheorem {
+            fact_args: Some("g n"),
+            id: "thm:odd-count-parity",
+            title: "Odd-degree count has the parity of the degree sum",
+            statement: "Hand-written library lemma: oddCount g n ≡ degreeSum g n (mod 2).",
+            lean: "∀ (g : Athanor.Graph.EdgeList) (n : Nat), Athanor.Graph.oddCount g n % 2 = Athanor.Graph.degreeSum g n % 2",
+            axioms: CLASSICAL,
+            proof_name: "Athanor.Graph.oddCount_parity",
+            uses: &["def:graph-degree-sum", "def:graph-odd-count"],
+        },
+        LibraryTheorem {
+            fact_args: Some("g"),
+            id: "thm:loops-le-length",
+            title: "Loops are edges",
+            statement: "Hand-written library lemma: loopCount g ≤ g.length.",
+            lean: "∀ (g : Athanor.Graph.EdgeList), Athanor.Graph.loopCount g ≤ g.length",
+            axioms: &["propext", "Quot.sound"],
+            proof_name: "Athanor.Graph.loopCount_le_length",
+            uses: &["def:graph-loop-count"],
+        },
     ];
     for LibraryTheorem {
+        fact_args,
         id,
         title,
         statement,
@@ -128,7 +168,11 @@ fn seed_graph_theory(store: &mut Store) -> Result<(), StoreError> {
                 .with_status(Status::FormallyVerified)
                 .with_meta("axioms", Json::arr(axioms.iter().map(|a| Json::str(*a))))
                 .with_meta("proof_name", Json::str(proof_name))
-                .with_meta("trusted_file", Json::bool(true)),
+                .with_meta("trusted_file", Json::bool(true))
+                .with_meta(
+                    "graph_fact_args",
+                    fact_args.map(Json::str).unwrap_or(Json::Null),
+                ),
             "kernel-verified graph theory",
         )?;
         if let Some(node) = store.node_mut(id) {
@@ -896,6 +940,412 @@ fn process_conjecture(
     }
 }
 
+/// Audited graph-library facts that may be offered to proof search.
+pub fn load_graph_facts(store: &Store) -> Vec<graphs::Fact> {
+    let mut facts: Vec<graphs::Fact> = store
+        .graph()
+        .nodes
+        .iter()
+        .filter(|n| n.domain == Some(Domain::GraphTheory) && n.status == Status::FormallyVerified)
+        .filter(|n| n.metadata.get("trusted_file").and_then(|v| v.as_bool()) == Some(true))
+        .filter_map(|n| {
+            let args = n.metadata.get("graph_fact_args")?.as_str()?;
+            let proof = n.metadata.get("proof_name")?.as_str()?;
+            Some(graphs::Fact {
+                node_id: n.id.clone(),
+                proof_name: proof.to_string(),
+                args: args.to_string(),
+            })
+        })
+        .collect();
+    facts.sort_by(|a, b| a.node_id.cmp(&b.node_id));
+    facts
+}
+
+const GRAPH_DEFS: [(&str, &str); 4] = [
+    ("def:graph-well-formed", "WellFormed"),
+    ("def:graph-degree-sum", "degreeSum"),
+    ("def:graph-odd-count", "oddCount"),
+    ("def:graph-loop-count", "loopCount"),
+];
+
+fn verifier_unavailable(e: crate::lean::LeanError) -> StoreError {
+    StoreError::Corrupt(format!("verifier unavailable: {e}"))
+}
+
+/// PROMETHEUS → ERIS → ARCHIMEDES → kernel for one graph conjecture.
+fn process_graph_conjecture(
+    store: &mut Store,
+    verifier: &Verifier,
+    gc: &graphs::GraphConjecture,
+    facts: &[graphs::Fact],
+) -> Result<ConjectureResult, StoreError> {
+    let rel = gc.relation;
+    let id = rel.id();
+    let lean = rel.lean_statement();
+    if store.node(&id).is_some() {
+        return Ok(ConjectureResult {
+            id,
+            outcome: Outcome::Skipped,
+            detail: "already present in the knowledge graph".into(),
+        });
+    }
+    store.add_node(
+        Node::new(
+            id.clone(),
+            Kind::Conjecture,
+            rel.english(),
+            rel.english(),
+            "prometheus:graph_invariant_relations",
+            &now_utc(),
+        )
+        .with_domain(Domain::GraphTheory)
+        .with_lean(lean.clone())
+        .with_meta("generator", Json::str("graph_invariant_relations"))
+        .with_meta(
+            "rationale",
+            Json::str(format!(
+                "strongest template for this invariant pair that holds on all {} graphs of the training window",
+                gc.training_instances
+            )),
+        )
+        .with_meta("conjecture", gc.to_json()),
+    )?;
+    for (def, needle) in GRAPH_DEFS {
+        if lean.contains(needle) && store.node(def).is_some() {
+            store.add_edge(Edge::new(&id, def, Relation::UsesDefinition))?;
+        }
+    }
+
+    let check = verifier
+        .check_prop(&lean, &format!("claim_{}", sanitize(&id)))
+        .map_err(verifier_unavailable)?;
+    store
+        .node_mut(&id)
+        .unwrap()
+        .metadata
+        .insert("formalization".into(), check.to_json());
+    if !check.accepted {
+        store.save()?;
+        return Ok(ConjectureResult {
+            id,
+            outcome: Outcome::Unformalized,
+            detail: check
+                .rejected_reason
+                .unwrap_or_else(|| "statement did not elaborate".into()),
+        });
+    }
+    store.set_status(
+        &id,
+        Status::Formalized,
+        "formal statement elaborated",
+        "athanor.compiler",
+    )?;
+    store.set_status(
+        &id,
+        Status::UnderInvestigation,
+        "graph falsification opened on a validation window strictly larger than the training window",
+        "athanor.eris",
+    )?;
+
+    let window = graphs::Window::VALIDATION;
+    let seed = seed_from_id(&id);
+    let search = graphs::falsify(rel, window, seed, 20_000);
+    store
+        .node_mut(&id)
+        .unwrap()
+        .metadata
+        .insert("search".into(), search.to_json(rel, window));
+
+    match search {
+        graphs::GraphSearch::Counterexample { witness, .. } => {
+            refute_graph_conjecture(store, verifier, rel, &id, &witness)
+        }
+        graphs::GraphSearch::NoCounterexample {
+            exhaustive, random, ..
+        } => {
+            store.set_status(
+                &id,
+                Status::ExperimentallySupported,
+                &format!(
+                    "no counterexample: {exhaustive} exhaustive + {random} seeded random graphs"
+                ),
+                "athanor.eris",
+            )?;
+            prove_graph_conjecture(store, verifier, &id, &lean, facts, exhaustive, random)
+        }
+    }
+}
+
+fn refute_graph_conjecture(
+    store: &mut Store,
+    verifier: &Verifier,
+    rel: graphs::Relation,
+    id: &str,
+    witness: &graphs::GraphWitness,
+) -> Result<ConjectureResult, StoreError> {
+    let req = graphs::certificate(rel, witness, &format!("refute_{}", sanitize(id)));
+    let report = verifier.verify(&req).map_err(verifier_unavailable)?;
+    store
+        .node_mut(id)
+        .unwrap()
+        .metadata
+        .insert("refutation_certificate".into(), report.to_json());
+    if !report.accepted {
+        store.set_status(
+            id,
+            Status::Inconclusive,
+            "graph witness found but kernel certificate rejected; not claimed as refutation",
+            "athanor.eris",
+        )?;
+        store.save()?;
+        return Ok(ConjectureResult {
+            id: id.to_string(),
+            outcome: Outcome::Inconclusive,
+            detail: format!(
+                "witness {} on {} vertices rejected by kernel: {:?}",
+                witness.lean_graph(),
+                witness.vertices,
+                report.rejected_reason
+            ),
+        });
+    }
+    store.set_status(
+        id,
+        Status::Refuted,
+        "kernel-checked graph counterexample accepted",
+        "athanor.eris",
+    )?;
+    let ce_id = format!("ce:{id}");
+    if store.node(&ce_id).is_none() {
+        store.add_node(
+            Node::new(
+                ce_id.clone(),
+                Kind::Counterexample,
+                format!("Counterexample to {id}"),
+                format!(
+                    "Edge list {} on {} vertices violates `{}`.",
+                    witness.lean_graph(),
+                    witness.vertices,
+                    rel.lean_body()
+                ),
+                "eris:graphs",
+                &now_utc(),
+            )
+            .with_domain(Domain::GraphTheory)
+            .with_meta("witness", witness.to_json())
+            .with_meta("lean_verified", Json::bool(true)),
+        )?;
+    }
+    store.add_edge(Edge::new(&ce_id, id, Relation::Refutes))?;
+    let thm_id = format!("thm:{id}-refutation");
+    if store.node(&thm_id).is_none() {
+        let mut n = Node::new(
+            thm_id.clone(),
+            Kind::Theorem,
+            format!("Refutation certificate for {id}"),
+            format!("Kernel-checked negation: `{}`", req.statement),
+            report.source_path.clone(),
+            &now_utc(),
+        )
+        .with_domain(Domain::GraphTheory)
+        .with_lean(req.statement.clone())
+        .with_status(Status::FormallyVerified)
+        .with_meta("proof_name", Json::str(&req.theorem_name))
+        .with_meta("axioms", Json::arr(report.axioms.iter().map(Json::str)))
+        .with_meta("verification", report.to_json());
+        n.artifacts.push(report.source_path.clone());
+        n.revisions.push(crate::model::Revision {
+            at: now_utc(),
+            from: None,
+            to: Status::FormallyVerified,
+            note: "kernel accepted the graph counterexample certificate".into(),
+            actor: "athanor.verification".into(),
+        });
+        store.add_node(n)?;
+    }
+    store.add_edge(Edge::new(&thm_id, id, Relation::Refutes))?;
+    store.add_edge(Edge::new(&thm_id, &ce_id, Relation::DerivedFrom))?;
+    if store.node("thm:well-formed-decidable").is_some() {
+        store.add_edge(Edge::new(
+            &thm_id,
+            "thm:well-formed-decidable",
+            Relation::DependsOn,
+        ))?;
+    }
+    store.save()?;
+    Ok(ConjectureResult {
+        id: id.to_string(),
+        outcome: Outcome::Refuted,
+        detail: format!(
+            "witness {} on {} vertices ({} phase); certificate {} (axioms {:?})",
+            witness.lean_graph(),
+            witness.vertices,
+            witness.phase,
+            report.source_path,
+            report.axioms
+        ),
+    })
+}
+
+fn prove_graph_conjecture(
+    store: &mut Store,
+    verifier: &Verifier,
+    id: &str,
+    lean: &str,
+    facts: &[graphs::Fact],
+    exhaustive: u64,
+    random: u64,
+) -> Result<ConjectureResult, StoreError> {
+    let mut attempts = Vec::new();
+    let mut winner: Option<(String, Vec<String>, crate::lean::VerificationReport)> = None;
+    for (k, (name, script, used)) in graphs::strategies(facts).into_iter().enumerate() {
+        let req = ProofRequest {
+            theorem_name: format!("{}_g{k}", sanitize(id)),
+            statement: lean.to_string(),
+            script,
+        };
+        let report = verifier.verify(&req).map_err(verifier_unavailable)?;
+        attempts.push(
+            Json::obj()
+                .with("strategy", Json::str(&name))
+                .with("script", Json::str(&req.script))
+                .with("facts", Json::arr(used.iter().map(Json::str)))
+                .with("verification", report.to_json()),
+        );
+        if report.accepted {
+            winner = Some((name, used, report));
+            break;
+        }
+    }
+    // Dependency minimisation: drop facts one at a time and keep a smaller
+    // set only if the kernel still accepts the proof. The recorded DependsOn
+    // edges then reflect what the accepted proof actually needs.
+    if let Some((strategy, used, report)) = winner.take() {
+        let mut keep: Vec<graphs::Fact> = facts
+            .iter()
+            .filter(|f| used.contains(&f.node_id))
+            .cloned()
+            .collect();
+        let mut best = (strategy, used, report);
+        let mut k = 0;
+        while keep.len() > 1 && k < keep.len() {
+            let mut trial = keep.clone();
+            trial.remove(k);
+            let req = ProofRequest {
+                theorem_name: format!("{}_min{}", sanitize(id), attempts.len()),
+                statement: lean.to_string(),
+                script: graphs::fact_script(&trial),
+            };
+            let report = verifier.verify(&req).map_err(verifier_unavailable)?;
+            let ids: Vec<String> = trial.iter().map(|f| f.node_id.clone()).collect();
+            attempts.push(
+                Json::obj()
+                    .with("strategy", Json::str("graph_minimise_facts"))
+                    .with("script", Json::str(&req.script))
+                    .with("facts", Json::arr(ids.iter().map(Json::str)))
+                    .with("verification", report.to_json()),
+            );
+            if report.accepted {
+                keep = trial;
+                best = (format!("{} (minimised)", best.0), ids, report);
+            } else {
+                k += 1;
+            }
+        }
+        winner = Some(best);
+    }
+    let n_attempts = attempts.len();
+    store
+        .node_mut(id)
+        .unwrap()
+        .metadata
+        .insert("proof_search".into(), Json::arr(attempts));
+    let Some((strategy, used, report)) = winner else {
+        store.set_status(
+            id,
+            Status::Inconclusive,
+            &format!("graph portfolio exhausted after {n_attempts} attempts"),
+            "athanor.archimedes",
+        )?;
+        store.save()?;
+        return Ok(ConjectureResult {
+            id: id.to_string(),
+            outcome: Outcome::Inconclusive,
+            detail: format!(
+                "no proof in {n_attempts} attempts; no counterexample in {exhaustive} exhaustive + {random} random graphs"
+            ),
+        });
+    };
+    store.set_status(
+        id,
+        Status::ProofAttempted,
+        "graph portfolio found a kernel-accepted script",
+        "athanor.archimedes",
+    )?;
+    let proof_id = format!("proof:{id}");
+    if store.node(&proof_id).is_none() {
+        let mut n = Node::new(
+            proof_id.clone(),
+            Kind::Proof,
+            format!("Proof of {id}"),
+            format!("Proof of `{id}` by kernel-accepted script (strategy `{strategy}`)."),
+            report.source_path.clone(),
+            &now_utc(),
+        )
+        .with_domain(Domain::GraphTheory)
+        .with_meta("strategy", Json::str(&strategy))
+        .with_meta("axioms", Json::arr(report.axioms.iter().map(Json::str)))
+        .with_meta("verification", report.to_json());
+        n.artifacts.push(report.source_path.clone());
+        store.add_node(n)?;
+    }
+    store.add_edge(Edge::new(id, &proof_id, Relation::ProvenBy))?;
+    store.add_edge(Edge::new(&proof_id, id, Relation::DerivedFrom))?;
+    if let Some(node) = store.node_mut(id) {
+        node.artifacts.push(proof_id.clone());
+    }
+    for fact in &used {
+        store.add_edge(
+            Edge::new(id, fact, Relation::DependsOn)
+                .with_note("library fact instantiated as a hypothesis in the accepted proof"),
+        )?;
+    }
+    store.set_status(
+        id,
+        Status::FormallyVerified,
+        &format!("kernel accepted strategy `{strategy}`"),
+        "athanor.archimedes",
+    )?;
+    // Rediscovery: an identical formal statement already in the graph.
+    let twin = store
+        .graph()
+        .nodes
+        .iter()
+        .find(|n| n.id != id && n.lean_statement.as_deref() == Some(lean))
+        .map(|n| n.id.clone());
+    if let Some(other) = twin {
+        store
+            .add_edge(Edge::new(id, &other, Relation::EquivalentTo).with_note(
+                "identical formal statement already in the graph: rediscovery, not new",
+            ))?;
+        store.add_edge(Edge::new(&other, id, Relation::EquivalentTo))?;
+    }
+    store.save()?;
+    Ok(ConjectureResult {
+        id: id.to_string(),
+        outcome: Outcome::Verified,
+        detail: format!(
+            "proof search: {n_attempts} kernel checks; facts needed: {}",
+            if used.is_empty() {
+                "none".to_string()
+            } else {
+                used.join(", ")
+            }
+        ),
+    })
+}
+
 fn seed_from_id(id: &str) -> u64 {
     let digest = crate::artifact_hash(id.as_bytes());
     u64::from_str_radix(digest.trim_start_matches("fnv1a64:"), 16).unwrap_or(1) | 1
@@ -1080,6 +1530,26 @@ pub fn run(config: &PipelineConfig) -> Result<RunSummary, Box<dyn std::error::Er
         }
         results.push(result);
     }
+    // Graph theory: invariant relations proposed from a training window,
+    // falsified on a strictly larger validation window plus seeded random
+    // graphs, decided by the kernel.
+    let facts = load_graph_facts(&store);
+    for gc in graphs::generate(graphs::Window::TRAINING) {
+        let result = process_graph_conjecture(&mut store, &verifier, &gc, &facts)?;
+        let path = run_dir
+            .join("conjectures")
+            .join(format!("{}.json", sanitize(&result.id)));
+        fs::write(
+            &path,
+            Json::obj()
+                .with("conjecture", gc.to_json())
+                .with("outcome", Json::str(result.outcome.tag()))
+                .with("detail", Json::str(&result.detail))
+                .to_pretty(),
+        )?;
+        results.push(result);
+    }
+
     if store.node("conj:div-six").is_some() && store.node("thm:div-six-below-200").is_some() {
         store.add_edge(
             Edge::new("thm:div-six-below-200", "conj:div-six", Relation::Supports).with_note(
