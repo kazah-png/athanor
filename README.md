@@ -72,6 +72,8 @@ cargo run --release -- bench --out benchmarks --lean-root .
 cargo run --release -- status --dir artifacts/knowledge
 cargo run --release -- query related conj:odd-sum-square --dir artifacts/knowledge
 cargo run --release -- integrity --dir artifacts/knowledge
+cargo run --release -- audit --dir artifacts/knowledge --lean-root .
+cargo run --release -- query def-users def:graph-well-formed
 cargo run --release -- janus
 cargo run --release -- query lemmas
 cargo run --release -- prove "∀ n : Nat, (n + 1) * (n + 1) + 1 = n * n + 2 * n + 2"
@@ -88,6 +90,11 @@ A generated proof is accepted only if all of the following hold
 3. `#print axioms` **is present** for the generated theorem;
 4. the reported axiom set is a subset of the policy read from the trusted
    Lean CLI (`propext`, `Classical.choice`, `Quot.sound`).
+
+Seeded library theorems are not taken on faith either: `athanor audit` (also
+run inside every demo and in CI) asks the kernel to accept
+`example : <registered statement> := <proof name>` and compares
+`#print axioms` with the registered axiom set.
 
 Rejection reasons are recorded verbatim. A missing axiom report rejects the
 proof (silence is not acceptance). The exact source, its FNV-1a label,
@@ -127,6 +134,7 @@ Athanor/                    trusted Lean core
   Logic/Formula.lean        term/formula language, evalB, soundness proofs
   Verification/Trust.lean   axiom policy, forbidden tokens, provenance
   Examples/Foundation.lean  genuine theorems (odd sums, 41 prime, 1681 composite)
+  Graph/EdgeList.lean       edge-list multigraphs, degrees, handshake lemma
   CLI.lean                  emits epistemic table + policy as JSON
 rust/orchestrator/          PROMETHEUS, ERIS, ARCHIMEDES, DAEDALUS, JANUS, HERMES
 python/integrations/        provider-independent AI adapter (deterministic fallback)
@@ -140,6 +148,8 @@ docs/                       architecture, epistemics, roadmap, engineering repor
 |---|---|
 | Lean core: epistemic model + proved invariants | IMPLEMENTED, COMPILED, FORMALLY VERIFIED, TESTED |
 | `evalB_correct` (evaluator soundness) | IMPLEMENTED, COMPILED, FORMALLY VERIFIED |
+| Graph theory: degrees, handshake lemma, even degree sum | IMPLEMENTED, COMPILED, FORMALLY VERIFIED |
+| Foundation audit: registry statements/axioms re-checked by the kernel | IMPLEMENTED, TESTED (tampering detected) |
 | Knowledge graph: persistence, revisions, queries, integrity | IMPLEMENTED, TESTED |
 | Transition-table parity Lean ↔ Rust | IMPLEMENTED, TESTED |
 | PROMETHEUS: 13 deterministic generators | IMPLEMENTED, TESTED |

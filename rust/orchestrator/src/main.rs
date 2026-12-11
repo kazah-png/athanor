@@ -16,6 +16,7 @@ USAGE:
   athanor status     [--dir DIR]
   athanor query <deps|dependents|def-users|lemmas|unresolved|contradictions|axioms> [ID] [--dir DIR]
   athanor integrity  [--dir DIR]
+  athanor audit      [--dir DIR] [--artifacts DIR] [--lean-root DIR]
   athanor export <FILE> [--dir DIR]
   athanor import <FILE> [--dir DIR]
   athanor seed       [--dir DIR]
@@ -73,6 +74,7 @@ fn main() {
         Some("status") => cmd_status(&args),
         Some("query") => cmd_query(&args),
         Some("integrity") => cmd_integrity(&args),
+        Some("audit") => cmd_audit(&args),
         Some("export") => cmd_export(&args, true),
         Some("import") => cmd_export(&args, false),
         Some("seed") => cmd_seed(&args),
@@ -112,6 +114,10 @@ fn cmd_demo(args: &[String]) -> i32 {
         Ok(summary) => {
             println!("run: {}", summary.run_id);
             println!("lean: {}", summary.lean_version);
+            println!(
+                "foundation audit: {} trusted-library theorems re-checked by the kernel",
+                summary.foundations_audited
+            );
             for r in &summary.results {
                 println!("  [{}] {} — {}", r.outcome.tag(), r.id, r.detail);
             }
@@ -217,6 +223,94 @@ fn cmd_integrity(args: &[String]) -> i32 {
             printerr(e);
             1
         }
+    }
+}
+
+/// Re-check every seeded trusted-library theorem with the Lean kernel:
+/// the registered statement must be the type of the named proof, and the
+/// kernel's axiom report must equal the registered axioms.
+fn cmd_audit(args: &[String]) -> i32 {
+    let store = match Store::open(store_dir(args)) {
+        Ok(s) => s,
+        Err(e) => {
+            printerr(e);
+            return 1;
+        }
+    };
+    let artifacts = PathBuf::from(flag(args, "--artifacts").unwrap_or_else(|| "artifacts".into()));
+    let toolchain = match Toolchain::detect(lean_root(args).as_deref()) {
+        Ok(t) => t,
+        Err(e) => {
+            printerr(e);
+            return 1;
+        }
+    };
+    let verifier = match Verifier::new(toolchain, artifacts.join("audit")) {
+        Ok(v) => v,
+        Err(e) => {
+            printerr(e);
+            return 1;
+        }
+    };
+    let audits = match pipeline::audit_foundations(&store, &verifier) {
+        Ok(a) => a,
+        Err(e) => {
+            printerr(format!("audit failed: {e}"));
+            return 1;
+        }
+    };
+    if audits.is_empty() {
+        println!("audit: no trusted-library theorems registered (run `athanor seed`)");
+        return 1;
+    }
+    let mut failures = 0;
+    for (id, audit) in &audits {
+        let verdict = if audit.consistent() {
+            "consistent"
+        } else {
+            failures += 1;
+            "INCONSISTENT"
+        };
+        println!(
+            "  [{verdict}] {id} ({}) statement={} axioms={:?} recorded_match={} trusted={}",
+            audit.proof_name,
+            audit.statement_matches,
+            audit.axioms,
+            audit.axioms_match,
+            audit.axioms_trusted
+        );
+        if !audit.consistent() && !audit.statement_matches {
+            for line in audit.diagnostics.lines().take(6) {
+                println!("      {line}");
+            }
+        }
+    }
+    let report = Json::obj()
+        .with("checked", Json::int(audits.len() as i128))
+        .with("inconsistent", Json::int(failures as i128))
+        .with(
+            "entries",
+            Json::arr(
+                audits
+                    .iter()
+                    .map(|(id, a)| a.to_json().with("id", Json::str(id))),
+            ),
+        );
+    let path = artifacts.join("audit").join("foundation_audit.json");
+    if let Err(e) = std::fs::write(&path, report.to_pretty()) {
+        printerr(format!("cannot write {}: {e}", path.display()));
+        return 1;
+    }
+    println!(
+        "audit: {}/{} consistent; report {}",
+        audits.len() - failures,
+        audits.len(),
+        path.display()
+    );
+    if failures == 0 {
+        0
+    } else {
+        1
     }
 }
 

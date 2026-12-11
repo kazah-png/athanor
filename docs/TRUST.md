@@ -42,6 +42,12 @@ that treats a missing axiom report as success.
 * Normalisation is used only for duplicate detection.
 * Minimalisation deletes tactic lines only; the statement is fixed and the
   minimised script is re-verified.
+* Registry entries for the trusted library (`trusted_file = true`) are audited:
+  the kernel must accept `example : <statement> := <proof_name>`, and the
+  `#print axioms` report must equal the recorded axiom set. A strengthened
+  statement or an under-reported axiom makes the audit fail (integration
+  tests cover both). Audit failures are integrity issues in the demo and fail
+  the CI step `athanor audit`.
 
 ## Provenance
 

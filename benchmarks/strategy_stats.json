@@ -8,34 +8,34 @@
     "total_ms": 18693
   },
   "induction_simp_all_omega": {
-    "attempts": 31,
+    "attempts": 33,
     "failure_kinds": {
-      "kernel_rejected": 31
+      "kernel_rejected": 33
     },
     "successes": 0,
-    "total_ms": 64860
+    "total_ms": 67890
   },
   "induction_simp_omega": {
-    "attempts": 79,
+    "attempts": 84,
     "failure_kinds": {
-      "kernel_rejected": 38
+      "kernel_rejected": 40
     },
-    "successes": 41,
-    "total_ms": 157745
+    "successes": 44,
+    "total_ms": 166165
   },
   "lemma_injection": {
-    "attempts": 13,
+    "attempts": 16,
     "failure_kinds": {},
-    "successes": 13,
-    "total_ms": 24611
+    "successes": 16,
+    "total_ms": 29659
   },
   "omega": {
-    "attempts": 68,
+    "attempts": 72,
     "failure_kinds": {
-      "kernel_rejected": 38
+      "kernel_rejected": 40
     },
-    "successes": 30,
-    "total_ms": 136696
+    "successes": 32,
+    "total_ms": 143289
   },
   "rfl": {
     "attempts": 5,
@@ -46,20 +46,20 @@
     "total_ms": 11220
   },
   "ring_norm_omega": {
-    "attempts": 28,
+    "attempts": 30,
     "failure_kinds": {
-      "kernel_rejected": 28
+      "kernel_rejected": 30
     },
     "successes": 0,
-    "total_ms": 53425
+    "total_ms": 56452
   },
   "ring_norm_omega_all": {
-    "attempts": 12,
+    "attempts": 15,
     "failure_kinds": {
-      "kernel_rejected": 9
+      "kernel_rejected": 11
     },
-    "successes": 3,
-    "total_ms": 22285
+    "successes": 4,
+    "total_ms": 27463
   },
   "simp": {
     "attempts": 11,
@@ -70,71 +70,71 @@
     "total_ms": 22394
   },
   "simp_omega": {
-    "attempts": 55,
+    "attempts": 58,
     "failure_kinds": {
-      "kernel_rejected": 35
+      "kernel_rejected": 37
     },
-    "successes": 20,
-    "total_ms": 111454
+    "successes": 21,
+    "total_ms": 116345
   },
   "universal_linear/omega": {
-    "attempts": 3,
+    "attempts": 4,
     "failure_kinds": {},
-    "successes": 3,
-    "total_ms": 5051
+    "successes": 4,
+    "total_ms": 6667
   },
   "universal_nonlinear/induction_simp_all_omega": {
-    "attempts": 3,
-    "failure_kinds": {
-      "kernel_rejected": 3
-    },
-    "successes": 0,
-    "total_ms": 4970
-  },
-  "universal_nonlinear/induction_simp_omega": {
-    "attempts": 11,
-    "failure_kinds": {
-      "kernel_rejected": 6
-    },
-    "successes": 5,
-    "total_ms": 18499
-  },
-  "universal_nonlinear/lemma_injection": {
-    "attempts": 3,
-    "failure_kinds": {},
-    "successes": 3,
-    "total_ms": 5211
-  },
-  "universal_nonlinear/omega": {
-    "attempts": 8,
-    "failure_kinds": {
-      "kernel_rejected": 6
-    },
-    "successes": 2,
-    "total_ms": 13498
-  },
-  "universal_nonlinear/ring_norm_omega": {
     "attempts": 5,
     "failure_kinds": {
       "kernel_rejected": 5
     },
     "successes": 0,
-    "total_ms": 8401
+    "total_ms": 8000
+  },
+  "universal_nonlinear/induction_simp_omega": {
+    "attempts": 16,
+    "failure_kinds": {
+      "kernel_rejected": 8
+    },
+    "successes": 8,
+    "total_ms": 26919
+  },
+  "universal_nonlinear/lemma_injection": {
+    "attempts": 6,
+    "failure_kinds": {},
+    "successes": 6,
+    "total_ms": 10259
+  },
+  "universal_nonlinear/omega": {
+    "attempts": 11,
+    "failure_kinds": {
+      "kernel_rejected": 8
+    },
+    "successes": 3,
+    "total_ms": 18475
+  },
+  "universal_nonlinear/ring_norm_omega": {
+    "attempts": 7,
+    "failure_kinds": {
+      "kernel_rejected": 7
+    },
+    "successes": 0,
+    "total_ms": 11428
   },
   "universal_nonlinear/ring_norm_omega_all": {
-    "attempts": 8,
+    "attempts": 11,
     "failure_kinds": {
-      "kernel_rejected": 6
+      "kernel_rejected": 8
     },
-    "successes": 2,
-    "total_ms": 13575
+    "successes": 3,
+    "total_ms": 18753
   },
   "universal_nonlinear/simp_omega": {
-    "attempts": 8,
+    "attempts": 11,
     "failure_kinds": {
-      "kernel_rejected": 6
+      "kernel_rejected": 8
     },
-    "successes": 2,
-    "total_ms": 13494
+    "successes": 3,
+    "total_ms": 18385
   }
 }

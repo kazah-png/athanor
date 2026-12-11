@@ -38,6 +38,9 @@ jobs:
       - name: Integrity gate
         run: cargo run --release -- integrity --dir artifacts/knowledge
 
+      - name: Foundation audit (registry vs. kernel)
+        run: cargo run --release -- audit --dir artifacts/knowledge --artifacts artifacts --lean-root .
+
       - name: Benchmark regression gate
         run: cargo run --release -- bench --out benchmarks --lean-root .
 

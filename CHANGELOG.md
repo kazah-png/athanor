@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.8.0] — 2026-12-11
+
+### Graph theory (first formalisation)
+- `Athanor/Graph/EdgeList.lean`: multigraphs as edge lists, `degree`,
+  `degreeSum`, `WellFormed` and its executable check.
+- Kernel-verified: the **handshake lemma** (`degreeSum g n = 2 * g.length`),
+  the evenness of the degree sum, and correctness of `wellFormedB`.
+  Lean core only; axioms `propext`, `Classical.choice`, `Quot.sound`.
+- Seeded in the knowledge graph (3 definitions, 3 theorems, domain
+  `graph_theory`) with `UsesDefinition` / `DependsOn` edges.
+
+### Foundation audit
+- New `athanor audit`: every seeded trusted-library theorem is re-checked by
+  the kernel — registered statement must be the type of the proof, and the
+  axiom report must equal the registered set. Runs inside every demo and in CI.
+- Result: 9/9 consistent. Integration tests show a strengthened statement and
+  a hidden `Classical.choice` are both detected.
+
+### Tests
+- 45 unit + 9 integration tests.
+
 ## [0.7.0] — 2026-12-10
 
 ### Shape-specific strategy learning

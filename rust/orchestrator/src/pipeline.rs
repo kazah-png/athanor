@@ -25,6 +25,174 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+const CLASSICAL: &[&str] = &["propext", "Classical.choice", "Quot.sound"];
+const GRAPH_FILE: &str = "Athanor/Graph/EdgeList.lean";
+
+/// A theorem of the trusted Lean library, as registered in the graph.
+struct LibraryTheorem {
+    id: &'static str,
+    title: &'static str,
+    statement: &'static str,
+    lean: &'static str,
+    axioms: &'static [&'static str],
+    proof_name: &'static str,
+    uses: &'static [&'static str],
+}
+
+/// Seed the edge-list graph theory of `Athanor/Graph/EdgeList.lean`.
+///
+/// The statements and axiom sets recorded here are claims about the trusted
+/// library; `audit_foundations` re-checks every one of them with the kernel.
+fn seed_graph_theory(store: &mut Store) -> Result<(), StoreError> {
+    let defs: [(&str, &str, &str, &str); 3] = [
+        (
+            "def:graph-degree",
+            "Vertex degree in an edge list",
+            "Number of edge endpoints equal to v; a loop counts twice.",
+            "Athanor.Graph.degree : Athanor.Graph.EdgeList → Nat → Nat",
+        ),
+        (
+            "def:graph-degree-sum",
+            "Degree sum over vertices 0..n-1",
+            "Σ_{v<n} deg(v).",
+            "Athanor.Graph.degreeSum : Athanor.Graph.EdgeList → Nat → Nat",
+        ),
+        (
+            "def:graph-well-formed",
+            "Well-formed edge list",
+            "Every endpoint is a vertex index below n.",
+            "Athanor.Graph.WellFormed : Athanor.Graph.EdgeList → Nat → Prop",
+        ),
+    ];
+    for (id, title, statement, lean) in defs {
+        ensure(
+            store,
+            Node::new(
+                id,
+                Kind::Definition,
+                title,
+                statement,
+                GRAPH_FILE,
+                &now_utc(),
+            )
+            .with_domain(Domain::GraphTheory)
+            .with_lean(lean)
+            .with_status(Status::Formalized),
+            "graph theory definition",
+        )?;
+    }
+    let theorems = [
+        LibraryTheorem {
+            id: "thm:handshake",
+            title: "Handshake lemma (edge lists)",
+            statement: "In a well-formed multigraph on n vertices the degree sum is twice the number of edges.",
+            lean: "∀ (g : Athanor.Graph.EdgeList) (n : Nat), Athanor.Graph.WellFormed g n → Athanor.Graph.degreeSum g n = 2 * g.length",
+            axioms: CLASSICAL,
+            proof_name: "Athanor.Graph.handshake",
+            uses: &["def:graph-degree-sum", "def:graph-well-formed"],
+        },
+        LibraryTheorem {
+            id: "thm:degree-sum-even",
+            title: "The degree sum is even",
+            statement: "Corollary of the handshake lemma.",
+            lean: "∀ (g : Athanor.Graph.EdgeList) (n : Nat), Athanor.Graph.WellFormed g n → Athanor.Graph.degreeSum g n % 2 = 0",
+            axioms: CLASSICAL,
+            proof_name: "Athanor.Graph.degreeSum_even",
+            uses: &["def:graph-degree-sum", "def:graph-well-formed"],
+        },
+        LibraryTheorem {
+            id: "thm:well-formed-decidable",
+            title: "Executable well-formedness check is correct",
+            statement: "wellFormedB g n = true ↔ WellFormed g n.",
+            lean: "∀ (g : Athanor.Graph.EdgeList) (n : Nat), Athanor.Graph.wellFormedB g n = true ↔ Athanor.Graph.WellFormed g n",
+            axioms: &["propext", "Quot.sound"],
+            proof_name: "Athanor.Graph.wellFormedB_spec",
+            uses: &["def:graph-well-formed"],
+        },
+    ];
+    for LibraryTheorem {
+        id,
+        title,
+        statement,
+        lean,
+        axioms,
+        proof_name,
+        uses,
+    } in theorems
+    {
+        ensure(
+            store,
+            Node::new(id, Kind::Theorem, title, statement, GRAPH_FILE, &now_utc())
+                .with_domain(Domain::GraphTheory)
+                .with_lean(lean)
+                .with_status(Status::FormallyVerified)
+                .with_meta("axioms", Json::arr(axioms.iter().map(|a| Json::str(*a))))
+                .with_meta("proof_name", Json::str(proof_name))
+                .with_meta("trusted_file", Json::bool(true)),
+            "kernel-verified graph theory",
+        )?;
+        if let Some(node) = store.node_mut(id) {
+            if !node.artifacts.iter().any(|a| a == GRAPH_FILE) {
+                node.artifacts.push(GRAPH_FILE.into());
+            }
+        }
+        for def in uses.iter().copied() {
+            store.add_edge(Edge::new(id, def, Relation::UsesDefinition))?;
+        }
+    }
+    store.add_edge(Edge::new(
+        "thm:degree-sum-even",
+        "thm:handshake",
+        Relation::DependsOn,
+    ))?;
+    store.add_edge(Edge::new(
+        "thm:handshake",
+        "ax:classical-choice",
+        Relation::DependsOn,
+    ))?;
+    Ok(())
+}
+
+/// Kernel audit of every seeded trusted-library theorem.
+///
+/// Returns one entry per node carrying a `proof_name`, in id order.
+pub fn audit_foundations(
+    store: &Store,
+    verifier: &Verifier,
+) -> Result<Vec<(String, crate::lean::FoundationAudit)>, String> {
+    let mut out = Vec::new();
+    let mut nodes: Vec<&Node> = store
+        .graph()
+        .nodes
+        .iter()
+        .filter(|n| n.metadata.get("trusted_file").and_then(|v| v.as_bool()) == Some(true))
+        .collect();
+    nodes.sort_by(|a, b| a.id.cmp(&b.id));
+    for node in nodes {
+        let Some(proof) = node.metadata.get("proof_name").and_then(|v| v.as_str()) else {
+            continue;
+        };
+        let Some(statement) = node.lean_statement.as_deref() else {
+            continue;
+        };
+        let axioms: Vec<String> = node
+            .metadata
+            .get("axioms")
+            .and_then(|v| v.as_arr())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str().map(String::from))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let audit = verifier
+            .audit_foundation(proof, statement, &axioms)
+            .map_err(|e| e.to_string())?;
+        out.push((node.id.clone(), audit));
+    }
+    Ok(out)
+}
+
 pub struct PipelineConfig {
     pub store_dir: PathBuf,
     pub artifact_dir: PathBuf,
@@ -62,6 +230,8 @@ pub struct ConjectureResult {
 
 pub struct RunSummary {
     pub run_id: String,
+    /// Number of trusted-library theorems re-checked by the kernel this run.
+    pub foundations_audited: usize,
     pub results: Vec<ConjectureResult>,
     pub integrity_issues: Vec<String>,
     pub report_markdown: PathBuf,
@@ -272,13 +442,16 @@ pub fn seed_foundations(store: &mut Store) -> Result<(), StoreError> {
         .with_meta(
             "epistemic_note",
             Json::str("finite verification only; the universal claim remains open"),
-        ),
+        )
+        .with_meta("trusted_file", Json::bool(true)),
         "kernel-verified finite lemma",
     )?;
     if let Some(node) = store.node_mut("thm:div-six-below-200") {
         node.artifacts
             .push("Athanor/Examples/Foundation.lean".into());
     }
+
+    seed_graph_theory(store)?;
 
     let edges = [
         (
@@ -814,6 +987,19 @@ pub fn run(config: &PipelineConfig) -> Result<RunSummary, Box<dyn std::error::Er
     let lean_version = toolchain.lean_version();
     let verifier = Verifier::new(toolchain, config.artifact_dir.join("verification"))?;
 
+    // Kernel audit of the seeded foundations before anything builds on them.
+    let audits = audit_foundations(&store, &verifier)?;
+    let audit_failures: Vec<String> = audits
+        .iter()
+        .filter(|(_, a)| !a.consistent())
+        .map(|(id, a)| {
+            format!(
+                "foundation audit failed for {id} ({}): statement_matches={} axioms={:?} recorded_match={}",
+                a.proof_name, a.statement_matches, a.axioms, a.axioms_match
+            )
+        })
+        .collect();
+
     let run_id = format!(
         "run-{}",
         sanitize(&now_utc().replace('T', "-").replace('Z', ""))
@@ -821,6 +1007,15 @@ pub fn run(config: &PipelineConfig) -> Result<RunSummary, Box<dyn std::error::Er
     let run_dir = config.artifact_dir.join("runs").join(&run_id);
     fs::create_dir_all(run_dir.join("experiments"))?;
     fs::create_dir_all(run_dir.join("conjectures"))?;
+    fs::write(
+        run_dir.join("foundation_audit.json"),
+        Json::arr(
+            audits
+                .iter()
+                .map(|(id, a)| a.to_json().with("id", Json::str(id))),
+        )
+        .to_pretty(),
+    )?;
 
     // DAEDALUS: reproducible experiments.
     let mut experiment_ids = Vec::new();
@@ -905,6 +1100,12 @@ pub fn run(config: &PipelineConfig) -> Result<RunSummary, Box<dyn std::error::Er
         .with("lean_version", Json::str(&lean_version))
         .with("policy_source", Json::str(&verifier.policy.source))
         .with(
+            "foundation_audit",
+            Json::obj()
+                .with("checked", Json::int(audits.len() as i128))
+                .with("inconsistent", Json::int(audit_failures.len() as i128)),
+        )
+        .with(
             "experiments",
             Json::arr(experiment_ids.iter().map(Json::str)),
         )
@@ -977,10 +1178,12 @@ pub fn run(config: &PipelineConfig) -> Result<RunSummary, Box<dyn std::error::Er
     fs::write(&report_markdown, &report_md)?;
     fs::write(&report_json_path, report_json.to_pretty())?;
 
-    let integrity_issues = store.integrity();
+    let mut integrity_issues = store.integrity();
+    integrity_issues.extend(audit_failures);
     store.save()?;
 
     Ok(RunSummary {
+        foundations_audited: audits.len(),
         run_id,
         results,
         integrity_issues,

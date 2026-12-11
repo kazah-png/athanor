@@ -350,3 +350,48 @@ fn evaluator_agrees_with_lean_on_concrete_instances() {
         );
     }
 }
+
+#[test]
+fn foundation_audit_confirms_the_registry_and_detects_tampering() {
+    let v = verifier();
+    let stmt = "∀ (g : Athanor.Graph.EdgeList) (n : Nat), Athanor.Graph.WellFormed g n → Athanor.Graph.degreeSum g n = 2 * g.length";
+    let classical: Vec<String> = ["propext", "Classical.choice", "Quot.sound"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+
+    let honest = v
+        .audit_foundation("Athanor.Graph.handshake", stmt, &classical)
+        .unwrap();
+    assert!(honest.consistent(), "{}", honest.diagnostics);
+
+    // A strengthened statement (3 * length) is not the type of the proof.
+    let forged = stmt.replace("2 * g.length", "3 * g.length");
+    let audit = v
+        .audit_foundation("Athanor.Graph.handshake", &forged, &classical)
+        .unwrap();
+    assert!(!audit.statement_matches);
+    assert!(!audit.consistent());
+
+    // Under-reporting the axioms (hiding Classical.choice) is detected.
+    let hidden: Vec<String> = vec!["propext".into(), "Quot.sound".into()];
+    let audit = v
+        .audit_foundation("Athanor.Graph.handshake", stmt, &hidden)
+        .unwrap();
+    assert!(audit.statement_matches);
+    assert!(!audit.axioms_match);
+    assert!(!audit.consistent());
+}
+
+#[test]
+fn every_seeded_foundation_passes_the_kernel_audit() {
+    let dir = temp_dir("audit");
+    let mut store = Store::open(&dir).unwrap();
+    athanor::pipeline::seed_foundations(&mut store).unwrap();
+    let audits = athanor::pipeline::audit_foundations(&store, &verifier()).unwrap();
+    assert!(audits.len() >= 9);
+    for (id, audit) in &audits {
+        assert!(audit.consistent(), "{id}: {}", audit.diagnostics);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

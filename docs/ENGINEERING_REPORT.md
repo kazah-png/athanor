@@ -264,3 +264,20 @@ Added after the first public commit:
 * Demo unchanged: 10 verified / 1 refuted / 2 inconclusive; 38 nodes,
   36 edges, integrity OK.
 * Tests: 45 unit + 7 integration; clippy/rustfmt clean.
+
+## W. Continuation v0.8.0 — graph theory and foundation audit
+
+* `Athanor/Graph/EdgeList.lean` compiles under Lean 4.36.0 with no `sorry`.
+  `#print axioms` for `handshake` and `degreeSum_even`: `propext`,
+  `Classical.choice`, `Quot.sound`; for `wellFormedB_spec`: `propext`,
+  `Quot.sound`.
+* Previously the axiom sets of seeded theorems were written by hand in
+  `pipeline.rs` and never checked. `athanor audit` now re-checks the
+  statement (`example : stmt := proof`) and the axioms. Result: 9/9
+  consistent.
+* Negative controls (integration tests): replacing `2 * g.length` with
+  `3 * g.length` fails `statement_matches`; omitting `Classical.choice` fails
+  `axioms_match`.
+* Demo: 10 verified / 1 refuted / 2 inconclusive; 44 nodes, 43 edges;
+  integrity OK.
+* Tests: 45 unit + 9 integration; clippy/rustfmt clean.
