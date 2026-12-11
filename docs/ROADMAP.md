@@ -50,7 +50,7 @@ Status legend: **DONE** (this build), **PARTIAL**, **PLANNED**, **BLOCKED**
   (hints first, then empirical success/cost); strategy *synthesis* remains
   PLANNED.
 
-## M5 — Lemma synthesis — PARTIAL (assembly implemented)
+## M5 — Lemma synthesis — PARTIAL (assembly + discovered-lemma reuse in graph theory)
 - Objective: discover and prove intermediate lemmas later proofs can use.
 - Foundations: algebraic identities, proof-need analysis.
 - Engineering: lemma candidates as first-class nodes with support edges.

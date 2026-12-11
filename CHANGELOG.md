@@ -1,5 +1,23 @@
 # Changelog
 
+## [Unreleased]
+
+### Discovered intermediate lemmas (graph theory)
+- New generic strategy: induction on the number of vertices, unfolding the
+  recursive invariant definitions and closing each indicator case by `omega`.
+- Verified graph conjectures become reusable **discovered lemmas**: they are
+  inlined with their accepted proof (`have L : … := by …`) and re-checked by
+  the kernel inside every proof that uses them; facts are reloaded after each
+  verification.
+- Second proof round for conjectures left inconclusive, trying only scripts
+  not attempted before.
+- Result: all 9 graph conjectures that survive falsification are verified.
+  `odd count ≤ 2·edges` is proved in round 2 from two lemmas the system
+  proved itself (`odd count ≤ degree sum` by induction, `degree sum =
+  2·edges`). Demo total: 19 verified / 3 refuted / 2 inconclusive; 72 nodes,
+  109 edges; integrity OK; audit 11/11.
+- Tests: 49 unit + 10 integration.
+
 ## [0.9.0] — 2026-12-11
 
 ### Graph-theory research loop (`graphs.rs`)

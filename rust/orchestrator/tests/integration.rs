@@ -418,11 +418,7 @@ fn graph_certificates_and_fact_proofs_pass_the_kernel() {
 
     // The handshake relation follows from the audited library fact.
     let hs = Relation::Double(Invariant::DegreeSum, Invariant::Edges);
-    let fact = Fact {
-        node_id: "thm:handshake".into(),
-        proof_name: "Athanor.Graph.handshake".into(),
-        args: "g n hg".into(),
-    };
+    let fact = Fact::library("thm:handshake", "Athanor.Graph.handshake", "g n hg");
     let ok = v
         .verify(&athanor::lean::ProofRequest {
             theorem_name: "it_graph_handshake".into(),

@@ -314,3 +314,23 @@ The foundation audit caught a mistake made while seeding: the axiom set of
 Tests: 48 unit + 10 integration; clippy/rustfmt clean. Demo wall time ≈ 10 min
 on this machine (dominated by Lean checks). Benchmark not re-run: the numeric
 proof path is unchanged.
+
+## Y. Discovered intermediate lemmas in graph theory
+
+* Generic induction strategy on the vertex count (no statement-specific
+  content) proves `odd count ≤ vertices` and `odd count ≤ degree sum`.
+* Verified graph conjectures are offered as facts to later proofs. Generated
+  proofs are not importable, so the lemma is inlined with its accepted script
+  and the kernel re-checks it in the new file: reuse adds no trust.
+* Round 2 re-attempts inconclusive conjectures with the lemmas discovered in
+  round 1, skipping scripts already tried.
+* `odd count ≤ 2·edges` (inconclusive before) is now proved in round 2 from
+  `odd count ≤ degree sum` (proved by induction) and `degree sum = 2·edges`
+  (proved from the handshake lemma): the first intermediate lemma in ATHANOR
+  that was proved by the system and then used by it.
+* Graph run: 9 verified, 2 refuted, 0 inconclusive. Demo total: 19 verified /
+  3 refuted / 2 inconclusive (the two numeric open cases); 72 nodes, 109
+  edges; integrity OK; audit 11/11. Wall time ≈ 11.5 min.
+* Honest reading: these are textbook facts. What is new for the system is the
+  mechanism (propose → falsify → prove → reuse), not the mathematics.
+* Tests: 49 unit + 10 integration; clippy/rustfmt clean.

@@ -150,6 +150,7 @@ docs/                       architecture, epistemics, roadmap, engineering repor
 | `evalB_correct` (evaluator soundness) | IMPLEMENTED, COMPILED, FORMALLY VERIFIED |
 | Graph theory: degrees, handshake lemma, even degree sum | IMPLEMENTED, COMPILED, FORMALLY VERIFIED |
 | Graph research loop: invariant conjectures, exhaustive+random falsification, fact-based proofs, minimisation | IMPLEMENTED, TESTED |
+| Discovered-lemma reuse: verified conjectures inlined and re-verified, induction strategy, second proof round | IMPLEMENTED, TESTED |
 | Foundation audit: registry statements/axioms re-checked by the kernel | IMPLEMENTED, TESTED (tampering detected) |
 | Knowledge graph: persistence, revisions, queries, integrity | IMPLEMENTED, TESTED |
 | Transition-table parity Lean ↔ Rust | IMPLEMENTED, TESTED |

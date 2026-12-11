@@ -951,14 +951,34 @@ pub fn load_graph_facts(store: &Store) -> Vec<graphs::Fact> {
         .filter_map(|n| {
             let args = n.metadata.get("graph_fact_args")?.as_str()?;
             let proof = n.metadata.get("proof_name")?.as_str()?;
-            Some(graphs::Fact {
-                node_id: n.id.clone(),
-                proof_name: proof.to_string(),
-                args: args.to_string(),
-            })
+            Some(graphs::Fact::library(&n.id, proof, args))
         })
         .collect();
     facts.sort_by(|a, b| a.node_id.cmp(&b.node_id));
+    // Discovered lemmas: graph conjectures already verified by the kernel,
+    // with the exact accepted script, to be inlined and re-checked on reuse.
+    let prefix = "∀ (g : Athanor.Graph.EdgeList) (n : Nat), Athanor.Graph.WellFormed g n →";
+    let mut discovered: Vec<graphs::Fact> = store
+        .graph()
+        .nodes
+        .iter()
+        .filter(|n| {
+            n.kind == Kind::Conjecture
+                && n.domain == Some(Domain::GraphTheory)
+                && n.status == Status::FormallyVerified
+        })
+        .filter_map(|n| {
+            let statement = n.lean_statement.as_deref()?;
+            if !statement.starts_with(prefix) {
+                return None;
+            }
+            let proof = store.node(&format!("proof:{}", n.id))?;
+            let script = proof.metadata.get("script")?.as_str()?;
+            Some(graphs::Fact::discovered(&n.id, statement, script))
+        })
+        .collect();
+    discovered.sort_by(|a, b| a.node_id.cmp(&b.node_id));
+    facts.extend(discovered);
     facts
 }
 
@@ -1072,7 +1092,16 @@ fn process_graph_conjecture(
                 ),
                 "athanor.eris",
             )?;
-            prove_graph_conjecture(store, verifier, &id, &lean, facts, exhaustive, random)
+            prove_graph_conjecture(
+                store,
+                verifier,
+                &id,
+                &lean,
+                facts,
+                GraphEvidence { exhaustive, random },
+                1,
+                &[],
+            )
         }
     }
 }
@@ -1188,20 +1217,42 @@ fn refute_graph_conjecture(
     })
 }
 
+/// Search evidence carried into the proof stage, for the report text.
+#[derive(Clone, Copy)]
+struct GraphEvidence {
+    exhaustive: u64,
+    random: u64,
+}
+
+type GraphWinner = (String, Vec<String>, crate::lean::VerificationReport, String);
+
+/// Proof stage for a graph conjecture.
+///
+/// `round` 1 runs right after falsification; round 2 re-attempts conjectures
+/// left inconclusive, with lemmas discovered later in the run. Scripts already
+/// tried are skipped, never re-counted.
+#[allow(clippy::too_many_arguments)]
 fn prove_graph_conjecture(
     store: &mut Store,
     verifier: &Verifier,
     id: &str,
     lean: &str,
     facts: &[graphs::Fact],
-    exhaustive: u64,
-    random: u64,
+    evidence: GraphEvidence,
+    round: u32,
+    tried: &[String],
 ) -> Result<ConjectureResult, StoreError> {
+    let GraphEvidence { exhaustive, random } = evidence;
+    let facts: Vec<graphs::Fact> = facts.iter().filter(|f| f.node_id != id).cloned().collect();
+    let facts = facts.as_slice();
     let mut attempts = Vec::new();
-    let mut winner: Option<(String, Vec<String>, crate::lean::VerificationReport)> = None;
+    let mut winner: Option<GraphWinner> = None;
     for (k, (name, script, used)) in graphs::strategies(facts).into_iter().enumerate() {
+        if tried.contains(&script) {
+            continue;
+        }
         let req = ProofRequest {
-            theorem_name: format!("{}_g{k}", sanitize(id)),
+            theorem_name: format!("{}_r{round}_g{k}", sanitize(id)),
             statement: lean.to_string(),
             script,
         };
@@ -1214,26 +1265,26 @@ fn prove_graph_conjecture(
                 .with("verification", report.to_json()),
         );
         if report.accepted {
-            winner = Some((name, used, report));
+            winner = Some((name, used, report, req.script.clone()));
             break;
         }
     }
     // Dependency minimisation: drop facts one at a time and keep a smaller
     // set only if the kernel still accepts the proof. The recorded DependsOn
     // edges then reflect what the accepted proof actually needs.
-    if let Some((strategy, used, report)) = winner.take() {
+    if let Some((strategy, used, report, script)) = winner.take() {
         let mut keep: Vec<graphs::Fact> = facts
             .iter()
             .filter(|f| used.contains(&f.node_id))
             .cloned()
             .collect();
-        let mut best = (strategy, used, report);
+        let mut best = (strategy, used, report, script);
         let mut k = 0;
         while keep.len() > 1 && k < keep.len() {
             let mut trial = keep.clone();
             trial.remove(k);
             let req = ProofRequest {
-                theorem_name: format!("{}_min{}", sanitize(id), attempts.len()),
+                theorem_name: format!("{}_r{round}_min{}", sanitize(id), attempts.len()),
                 statement: lean.to_string(),
                 script: graphs::fact_script(&trial),
             };
@@ -1248,7 +1299,8 @@ fn prove_graph_conjecture(
             );
             if report.accepted {
                 keep = trial;
-                best = (format!("{} (minimised)", best.0), ids, report);
+                let script = req.script.clone();
+                best = (format!("{} (minimised)", best.0), ids, report, script);
             } else {
                 k += 1;
             }
@@ -1256,24 +1308,31 @@ fn prove_graph_conjecture(
         winner = Some(best);
     }
     let n_attempts = attempts.len();
+    let key = if round == 1 {
+        "proof_search".to_string()
+    } else {
+        format!("proof_search_round{round}")
+    };
     store
         .node_mut(id)
         .unwrap()
         .metadata
-        .insert("proof_search".into(), Json::arr(attempts));
-    let Some((strategy, used, report)) = winner else {
-        store.set_status(
-            id,
-            Status::Inconclusive,
-            &format!("graph portfolio exhausted after {n_attempts} attempts"),
-            "athanor.archimedes",
-        )?;
+        .insert(key, Json::arr(attempts));
+    let Some((strategy, used, report, script)) = winner else {
+        if store.node(id).map(|n| n.status) != Some(Status::Inconclusive) {
+            store.set_status(
+                id,
+                Status::Inconclusive,
+                &format!("graph portfolio exhausted after {n_attempts} attempts"),
+                "athanor.archimedes",
+            )?;
+        }
         store.save()?;
         return Ok(ConjectureResult {
             id: id.to_string(),
             outcome: Outcome::Inconclusive,
             detail: format!(
-                "no proof in {n_attempts} attempts; no counterexample in {exhaustive} exhaustive + {random} random graphs"
+                "no proof after round {round} ({n_attempts} new attempts); no counterexample in {exhaustive} exhaustive + {random} random graphs"
             ),
         });
     };
@@ -1295,6 +1354,8 @@ fn prove_graph_conjecture(
         )
         .with_domain(Domain::GraphTheory)
         .with_meta("strategy", Json::str(&strategy))
+        .with_meta("script", Json::str(&script))
+        .with_meta("round", Json::int(round as i128))
         .with_meta("axioms", Json::arr(report.axioms.iter().map(Json::str)))
         .with_meta("verification", report.to_json());
         n.artifacts.push(report.source_path.clone());
@@ -1306,10 +1367,12 @@ fn prove_graph_conjecture(
         node.artifacts.push(proof_id.clone());
     }
     for fact in &used {
-        store.add_edge(
-            Edge::new(id, fact, Relation::DependsOn)
-                .with_note("library fact instantiated as a hypothesis in the accepted proof"),
-        )?;
+        let note = if fact.starts_with("conj:") {
+            "discovered lemma inlined with its proof and re-verified in the accepted proof"
+        } else {
+            "library fact instantiated as a hypothesis in the accepted proof"
+        };
+        store.add_edge(Edge::new(id, fact, Relation::DependsOn).with_note(note))?;
     }
     store.set_status(
         id,
@@ -1336,7 +1399,7 @@ fn prove_graph_conjecture(
         id: id.to_string(),
         outcome: Outcome::Verified,
         detail: format!(
-            "proof search: {n_attempts} kernel checks; facts needed: {}",
+            "round {round}: {n_attempts} kernel checks; facts needed: {}",
             if used.is_empty() {
                 "none".to_string()
             } else {
@@ -1533,9 +1596,12 @@ pub fn run(config: &PipelineConfig) -> Result<RunSummary, Box<dyn std::error::Er
     // Graph theory: invariant relations proposed from a training window,
     // falsified on a strictly larger validation window plus seeded random
     // graphs, decided by the kernel.
-    let facts = load_graph_facts(&store);
-    for gc in graphs::generate(graphs::Window::TRAINING) {
-        let result = process_graph_conjecture(&mut store, &verifier, &gc, &facts)?;
+    let graph_candidates = graphs::generate(graphs::Window::TRAINING);
+    let mut graph_results: Vec<ConjectureResult> = Vec::new();
+    for gc in &graph_candidates {
+        // Facts are reloaded so lemmas verified earlier in the run are offered.
+        let facts = load_graph_facts(&store);
+        let result = process_graph_conjecture(&mut store, &verifier, gc, &facts)?;
         let path = run_dir
             .join("conjectures")
             .join(format!("{}.json", sanitize(&result.id)));
@@ -1547,8 +1613,52 @@ pub fn run(config: &PipelineConfig) -> Result<RunSummary, Box<dyn std::error::Er
                 .with("detail", Json::str(&result.detail))
                 .to_pretty(),
         )?;
-        results.push(result);
+        graph_results.push(result);
     }
+    // Round 2 (lemma reuse): re-attempt inconclusive graph conjectures with
+    // every lemma discovered in round 1. Only unseen scripts are tried.
+    for result in graph_results.iter_mut() {
+        if result.outcome != Outcome::Inconclusive {
+            continue;
+        }
+        let Some(node) = store.node(&result.id) else {
+            continue;
+        };
+        let Some(lean) = node.lean_statement.clone() else {
+            continue;
+        };
+        let tried: Vec<String> = node
+            .metadata
+            .get("proof_search")
+            .and_then(|v| v.as_arr())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.get("script").and_then(|s| s.as_str()).map(String::from))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let (exhaustive, random) = node
+            .metadata
+            .get("search")
+            .map(|s| {
+                let n = |k: &str| s.get(k).and_then(|v| v.as_i128()).unwrap_or(0) as u64;
+                (n("exhaustive_instances"), n("random_instances"))
+            })
+            .unwrap_or((0, 0));
+        let facts = load_graph_facts(&store);
+        let id = result.id.clone();
+        *result = prove_graph_conjecture(
+            &mut store,
+            &verifier,
+            &id,
+            &lean,
+            &facts,
+            GraphEvidence { exhaustive, random },
+            2,
+            &tried,
+        )?;
+    }
+    results.extend(graph_results);
 
     if store.node("conj:div-six").is_some() && store.node("thm:div-six-below-200").is_some() {
         store.add_edge(
