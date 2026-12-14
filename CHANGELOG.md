@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Visual overview
+- `scripts/render_figures.py` (standard library only) renders four SVG
+  figures from a persisted knowledge graph: pipeline with real counts,
+  outcomes by domain, graph-theory dependency DAG, and a refuting
+  counterexample with its certificate. Every number and label is read from
+  `graph.json`. Figures for the current demo are in `assets/figures/` and
+  embedded in the README.
+
 ### Shape-derived proof strategies (number theory)
 - `residue_cases_omega`, built from the formula AST for `∀ n, m ∣ e(n)` with
   a literal modulus 2–12: `Nat.dvd_of_mod_eq_zero`, `Nat.pow_mod` and

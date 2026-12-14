@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 480" width="1200" height="480" role="img" aria-label="Conjecture outcomes by domain">
+<title>Conjecture outcomes by domain</title>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#93A1B0"/></marker>
+</defs>
+<rect width="1200" height="480" fill="#0E1116" rx="14"/>
+<text x="40.0" y="52.0" fill="#F2F5F8" font-family="Arial, Helvetica, sans-serif" font-size="26" font-weight="700" text-anchor="start">Epistemic status of every generated conjecture, by domain</text>
+<text x="40.0" y="80.0" fill="#93A1B0" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" text-anchor="start">Statuses are never merged into a confidence score; each bar counts nodes in the graph.</text>
+<text x="214.0" y="145.0" fill="#F2F5F8" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="400" text-anchor="end">graph theory</text>
+<rect x="230.0" y="124" width="693.5" height="30" rx="5" fill="#4CC9C0"/>
+<text x="576.7" y="145.0" fill="#0E1116" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700" text-anchor="middle">9</text>
+<rect x="925.5" y="124" width="152.5" height="30" rx="5" fill="#F0605A"/>
+<text x="1001.7" y="145.0" fill="#0E1116" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700" text-anchor="middle">2</text>
+<text x="1090.0" y="145.0" fill="#93A1B0" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" text-anchor="start">11</text>
+<text x="214.0" y="199.0" fill="#F2F5F8" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="400" text-anchor="end">algebra</text>
+<rect x="230.0" y="178" width="384.4" height="30" rx="5" fill="#4CC9C0"/>
+<text x="422.2" y="199.0" fill="#0E1116" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700" text-anchor="middle">5</text>
+<text x="626.4" y="199.0" fill="#93A1B0" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" text-anchor="start">5</text>
+<text x="214.0" y="253.0" fill="#F2F5F8" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="400" text-anchor="end">number theory</text>
+<rect x="230.0" y="232" width="229.8" height="30" rx="5" fill="#4CC9C0"/>
+<text x="344.9" y="253.0" fill="#0E1116" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700" text-anchor="middle">3</text>
+<rect x="461.8" y="232" width="75.3" height="30" rx="5" fill="#F0605A"/>
+<text x="499.5" y="253.0" fill="#0E1116" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700" text-anchor="middle">1</text>
+<text x="549.1" y="253.0" fill="#93A1B0" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" text-anchor="start">4</text>
+<text x="214.0" y="307.0" fill="#F2F5F8" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="400" text-anchor="end">combinatorics</text>
+<rect x="230.0" y="286" width="152.5" height="30" rx="5" fill="#4CC9C0"/>
+<text x="306.3" y="307.0" fill="#0E1116" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700" text-anchor="middle">2</text>
+<text x="394.5" y="307.0" fill="#93A1B0" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" text-anchor="start">2</text>
+<text x="214.0" y="361.0" fill="#F2F5F8" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="400" text-anchor="end">discrete math</text>
+<rect x="230.0" y="340" width="152.5" height="30" rx="5" fill="#4CC9C0"/>
+<text x="306.3" y="361.0" fill="#0E1116" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700" text-anchor="middle">2</text>
+<text x="394.5" y="361.0" fill="#93A1B0" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" text-anchor="start">2</text>
+<line x1="230" y1="390" x2="1080" y2="390" stroke="#2A3441" stroke-width="1"/>
+<rect x="230" y="422" width="16" height="16" rx="3" fill="#4CC9C0"/>
+<text x="254.0" y="436.0" fill="#F2F5F8" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" text-anchor="start">kernel-verified: 21</text>
+<rect x="445.05" y="422" width="16" height="16" rx="3" fill="#F0605A"/>
+<text x="469.1" y="436.0" fill="#F2F5F8" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" text-anchor="start">refuted (kernel certificate): 3</text>
+<rect x="755.4999999999999" y="422" width="16" height="16" rx="3" fill="#9D8CF0"/>
+<text x="779.5" y="436.0" fill="#F2F5F8" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" text-anchor="start">inconclusive: 0</text>
+</svg>

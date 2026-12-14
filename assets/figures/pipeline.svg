@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 400" width="1200" height="400" role="img" aria-label="ATHANOR research pipeline with real counts">
+<title>ATHANOR research pipeline with real counts</title>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#93A1B0"/></marker>
+</defs>
+<rect width="1200" height="400" fill="#0E1116" rx="14"/>
+<text x="40.0" y="52.0" fill="#F2F5F8" font-family="Arial, Helvetica, sans-serif" font-size="26" font-weight="700" text-anchor="start">One research run, end to end</text>
+<text x="40.0" y="80.0" fill="#93A1B0" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" text-anchor="start">Counts read from the persisted knowledge graph of the latest `athanor demo`.</text>
+<rect x="40" y="120" width="196" height="150" rx="12" fill="#151B23" stroke="#E8A33D" stroke-width="2"/>
+<text x="58.0" y="156.0" fill="#E8A33D" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="700" text-anchor="start">PROMETHEUS</text>
+<text x="58.0" y="180.0" fill="#93A1B0" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="400" text-anchor="start">propose</text>
+<text x="58.0" y="216.0" fill="#F2F5F8" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" text-anchor="start">24 conjectures</text>
+<text x="58.0" y="238.0" fill="#F2F5F8" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" text-anchor="start">from data + patterns</text>
+<line x1="240" y1="195.0" x2="266" y2="195.0" stroke="#93A1B0" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="270" y="120" width="196" height="150" rx="12" fill="#151B23" stroke="#93A1B0" stroke-width="2"/>
+<text x="288.0" y="156.0" fill="#93A1B0" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="700" text-anchor="start">COMPILER</text>
+<text x="288.0" y="180.0" fill="#93A1B0" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="400" text-anchor="start">formalise</text>
+<text x="288.0" y="216.0" fill="#F2F5F8" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" text-anchor="start">Lean elaborates</text>
+<text x="288.0" y="238.0" fill="#F2F5F8" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" text-anchor="start">each statement</text>
+<line x1="470" y1="195.0" x2="496" y2="195.0" stroke="#93A1B0" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="500" y="120" width="196" height="150" rx="12" fill="#151B23" stroke="#F0605A" stroke-width="2"/>
+<text x="518.0" y="156.0" fill="#F0605A" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="700" text-anchor="start">ERIS</text>
+<text x="518.0" y="180.0" fill="#93A1B0" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="400" text-anchor="start">falsify</text>
+<text x="518.0" y="216.0" fill="#F2F5F8" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" text-anchor="start">exhaustive + seeded</text>
+<text x="518.0" y="238.0" fill="#F2F5F8" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" text-anchor="start">random search</text>
+<line x1="700" y1="195.0" x2="726" y2="195.0" stroke="#93A1B0" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="730" y="120" width="196" height="150" rx="12" fill="#151B23" stroke="#4CC9C0" stroke-width="2"/>
+<text x="748.0" y="156.0" fill="#4CC9C0" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="700" text-anchor="start">ARCHIMEDES</text>
+<text x="748.0" y="180.0" fill="#93A1B0" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="400" text-anchor="start">prove</text>
+<text x="748.0" y="216.0" fill="#F2F5F8" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" text-anchor="start">generic strategies,</text>
+<text x="748.0" y="238.0" fill="#F2F5F8" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" text-anchor="start">lemma reuse</text>
+<line x1="930" y1="195.0" x2="956" y2="195.0" stroke="#93A1B0" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="960" y="120" width="196" height="150" rx="12" fill="#151B23" stroke="#F2F5F8" stroke-width="2"/>
+<text x="978.0" y="156.0" fill="#F2F5F8" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="700" text-anchor="start">LEAN KERNEL</text>
+<text x="978.0" y="180.0" fill="#93A1B0" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="400" text-anchor="start">decide</text>
+<text x="978.0" y="216.0" fill="#F2F5F8" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" text-anchor="start">119 kernel checks</text>
+<text x="978.0" y="238.0" fill="#F2F5F8" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" text-anchor="start">audit 11/11</text>
+<text x="40.0" y="318.0" fill="#93A1B0" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700" text-anchor="start">Verdicts</text>
+<rect x="130" y="298" width="177" height="30" rx="15" fill="#151B23" stroke="#4CC9C0" stroke-width="1.5"/>
+<circle cx="145" cy="313" r="5" fill="#4CC9C0"/>
+<text x="157.0" y="318.0" fill="#F2F5F8" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" text-anchor="start">21 kernel-verified</text>
+<rect x="321.1" y="298" width="272" height="30" rx="15" fill="#151B23" stroke="#F0605A" stroke-width="1.5"/>
+<circle cx="336.1" cy="313" r="5" fill="#F0605A"/>
+<text x="348.1" y="318.0" fill="#F2F5F8" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" text-anchor="start">3 refuted (kernel certificate)</text>
+<rect x="607.5999999999999" y="298" width="145" height="30" rx="15" fill="#151B23" stroke="#9D8CF0" stroke-width="1.5"/>
+<circle cx="622.5999999999999" cy="313" r="5" fill="#9D8CF0"/>
+<text x="634.6" y="318.0" fill="#F2F5F8" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" text-anchor="start">0 inconclusive</text>
+<text x="40.0" y="366.0" fill="#93A1B0" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="400" text-anchor="start">Only the Lean kernel can mark a claim verified or refuted; a bounded search without a proof stays inconclusive.</text>
+</svg>

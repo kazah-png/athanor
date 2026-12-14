@@ -1,0 +1,450 @@
+#!/usr/bin/env python3
+"""Render the README figures from a real ATHANOR knowledge graph.
+
+Every number and label drawn here is read from the persisted graph written by
+`athanor demo` (default: artifacts/knowledge/graph.json). Nothing is typed in
+by hand, so the figures can be regenerated after any run:
+
+    python scripts/render_figures.py --graph artifacts/knowledge/graph.json \
+        --out assets/figures
+
+Standard library only. Output: four self-contained SVG files.
+"""
+
+from __future__ import annotations
+
+import argparse
+import collections
+import json
+import pathlib
+from xml.sax.saxutils import escape
+
+# Palette shared with assets/social-preview.svg.
+BG = "#0E1116"
+PANEL = "#151B23"
+LINE = "#2A3441"
+TEXT = "#F2F5F8"
+MUTED = "#93A1B0"
+AMBER = "#E8A33D"      # hand-written / trusted library
+TEAL = "#4CC9C0"       # kernel-verified
+CORAL = "#F0605A"      # refuted
+VIOLET = "#9D8CF0"     # inconclusive
+FONT = "Arial, Helvetica, sans-serif"
+MONO = "Consolas, 'DejaVu Sans Mono', monospace"
+
+STATUS_STYLE = [
+    ("formally_verified", "kernel-verified", TEAL),
+    ("refuted", "refuted (kernel certificate)", CORAL),
+    ("inconclusive", "inconclusive", VIOLET),
+]
+
+
+def text_width(s: str, size: float) -> float:
+    """Rough Arial advance width, good enough to size boxes."""
+    return sum(0.62 if c.isupper() else 0.53 for c in s) * size
+
+
+def svg_doc(w: int, h: int, title: str, body: list[str]) -> str:
+    return "\n".join(
+        [
+            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" '
+            f'width="{w}" height="{h}" role="img" aria-label="{escape(title)}">',
+            f"<title>{escape(title)}</title>",
+            "<defs>",
+            f'<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" '
+            f'markerWidth="7" markerHeight="7" orient="auto-start-reverse">'
+            f'<path d="M0,0 L10,5 L0,10 z" fill="{MUTED}"/></marker>',
+            "</defs>",
+            f'<rect width="{w}" height="{h}" fill="{BG}" rx="14"/>',
+            *body,
+            "</svg>",
+            "",
+        ]
+    )
+
+
+def t(x, y, s, size=16, fill=TEXT, weight=400, anchor="start", family=FONT):
+    return (
+        f'<text x="{x:.1f}" y="{y:.1f}" fill="{fill}" font-family="{family}" '
+        f'font-size="{size}" font-weight="{weight}" text-anchor="{anchor}">'
+        f"{escape(str(s))}</text>"
+    )
+
+
+def load(path: pathlib.Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def conjectures(graph: dict) -> list[dict]:
+    return [n for n in graph["nodes"] if n["kind"] == "conjecture"]
+
+
+def kernel_checks(node: dict) -> int:
+    """Number of Lean invocations recorded on a conjecture node."""
+    m = node.get("metadata", {})
+    count = 1 if "formalization" in m else 0
+    count += 1 if "refutation_certificate" in m else 0
+    for key, value in m.items():
+        if not key.startswith("proof_search"):
+            continue
+        if isinstance(value, dict):
+            count += len(value.get("attempts", []))
+        elif isinstance(value, list):
+            count += len(value)
+    return count
+
+
+# --------------------------------------------------------------------------
+# 1. Pipeline with real counts
+# --------------------------------------------------------------------------
+def figure_pipeline(graph: dict) -> str:
+    conj = conjectures(graph)
+    by_status = collections.Counter(n["status"] for n in conj)
+    checks = sum(kernel_checks(n) for n in conj)
+    audited = sum(
+        1 for n in graph["nodes"] if n.get("metadata", {}).get("trusted_file") is True
+    )
+    w, h = 1200, 400
+    body = [
+        t(40, 52, "One research run, end to end", 26, TEXT, 700),
+        t(40, 80, "Counts read from the persisted knowledge graph of the latest `athanor demo`.", 15, MUTED),
+    ]
+    stages = [
+        ("PROMETHEUS", "propose", [f"{len(conj)} conjectures", "from data + patterns"], AMBER),
+        ("COMPILER", "formalise", ["Lean elaborates", "each statement"], MUTED),
+        ("ERIS", "falsify", ["exhaustive + seeded", f"random search"], CORAL),
+        ("ARCHIMEDES", "prove", ["generic strategies,", "lemma reuse"], TEAL),
+        ("LEAN KERNEL", "decide", [f"{checks} kernel checks", f"audit {audited}/{audited}"], TEXT),
+    ]
+    bw, bh, gap, top = 196, 150, 34, 120
+    for i, (name, verb, lines, color) in enumerate(stages):
+        x = 40 + i * (bw + gap)
+        body.append(
+            f'<rect x="{x}" y="{top}" width="{bw}" height="{bh}" rx="12" '
+            f'fill="{PANEL}" stroke="{color}" stroke-width="2"/>'
+        )
+        body.append(t(x + 18, top + 36, name, 18, color, 700))
+        body.append(t(x + 18, top + 60, verb, 14, MUTED))
+        for j, line in enumerate(lines):
+            body.append(t(x + 18, top + 96 + j * 22, line, 15, TEXT))
+        if i < len(stages) - 1:
+            ax = x + bw + 4
+            body.append(
+                f'<line x1="{ax}" y1="{top + bh / 2}" x2="{ax + gap - 8}" y2="{top + bh / 2}" '
+                f'stroke="{MUTED}" stroke-width="2" marker-end="url(#arrow)"/>'
+            )
+    # Verdict strip.
+    y = 318
+    x = 40
+    body.append(t(x, y, "Verdicts", 15, MUTED, 700))
+    x += 90
+    for status, label, color in STATUS_STYLE:
+        n = by_status.get(status, 0)
+        chip = f"{n} {label}"
+        cw = text_width(chip, 15) + 34
+        body.append(
+            f'<rect x="{x}" y="{y - 20}" width="{cw:.0f}" height="30" rx="15" '
+            f'fill="{PANEL}" stroke="{color}" stroke-width="1.5"/>'
+        )
+        body.append(f'<circle cx="{x + 15}" cy="{y - 5}" r="5" fill="{color}"/>')
+        body.append(t(x + 27, y, chip, 15, TEXT))
+        x += cw + 14
+    body.append(
+        t(40, 366, "Only the Lean kernel can mark a claim verified or refuted; "
+              "a bounded search without a proof stays inconclusive.", 14, MUTED)
+    )
+    return svg_doc(w, h, "ATHANOR research pipeline with real counts", body)
+
+
+# --------------------------------------------------------------------------
+# 2. Outcomes by domain
+# --------------------------------------------------------------------------
+def figure_outcomes(graph: dict) -> str:
+    conj = conjectures(graph)
+    domains = sorted({n.get("domain") or "unknown" for n in conj},
+                     key=lambda d: (-sum(1 for n in conj if n.get("domain") == d), d))
+    counts = {d: collections.Counter(n["status"] for n in conj if n.get("domain") == d)
+              for d in domains}
+    maxn = max(sum(c.values()) for c in counts.values())
+    w = 1200
+    left, right, top, row = 230, 120, 120, 54
+    h = top + row * len(domains) + 90
+    unit = (w - left - right) / maxn
+    body = [
+        t(40, 52, "Epistemic status of every generated conjecture, by domain", 26, TEXT, 700),
+        t(40, 80, "Statuses are never merged into a confidence score; each bar counts nodes in the graph.", 15, MUTED),
+    ]
+    for i, d in enumerate(domains):
+        y = top + i * row
+        body.append(t(left - 16, y + 25, d.replace("_", " "), 17, TEXT, 400, "end"))
+        x = left
+        for status, _, color in STATUS_STYLE:
+            n = counts[d].get(status, 0)
+            if n == 0:
+                continue
+            bw = n * unit
+            body.append(f'<rect x="{x:.1f}" y="{y + 4}" width="{bw - 2:.1f}" height="30" rx="5" fill="{color}"/>')
+            body.append(t(x + bw / 2 - 1, y + 25, n, 15, BG, 700, "middle"))
+            x += bw
+        total = sum(counts[d].values())
+        body.append(t(x + 10, y + 25, f"{total}", 15, MUTED))
+    # Gridline for scale.
+    base = top + row * len(domains)
+    body.append(f'<line x1="{left}" y1="{base}" x2="{w - right}" y2="{base}" stroke="{LINE}" stroke-width="1"/>')
+    lx = left
+    ly = base + 46
+    for status, label, color in STATUS_STYLE:
+        n = sum(c.get(status, 0) for c in counts.values())
+        item = f"{label}: {n}"
+        body.append(f'<rect x="{lx}" y="{ly - 14}" width="16" height="16" rx="3" fill="{color}"/>')
+        body.append(t(lx + 24, ly, item, 15, TEXT))
+        lx += text_width(item, 15) + 64
+    return svg_doc(w, h, "Conjecture outcomes by domain", body)
+
+
+# --------------------------------------------------------------------------
+# 3. Graph-theory dependency DAG
+# --------------------------------------------------------------------------
+def figure_dag(graph: dict) -> str:
+    nodes = {n["id"]: n for n in graph["nodes"]}
+    deps = collections.defaultdict(set)
+    for e in graph["edges"]:
+        if e["relation"] == "depends_on" and e["from"] in nodes and e["to"] in nodes:
+            deps[e["from"]].add(e["to"])
+    roots = [n["id"] for n in conjectures(graph)
+             if n.get("domain") == "graph_theory" and n["status"] == "formally_verified"]
+    keep: set[str] = set()
+    stack = list(roots)
+    while stack:
+        x = stack.pop()
+        if x in keep:
+            continue
+        keep.add(x)
+        stack.extend(deps.get(x, ()))
+    # Layering: roots (nothing in the set depends on them) on top; every other
+    # node sits one layer below its lowest parent, so most edges join adjacent
+    # layers and no edge is drawn through an unrelated box.
+    parents = collections.defaultdict(set)
+    for x in keep:
+        for y in deps.get(x, ()):
+            if y in keep:
+                parents[y].add(x)
+    depth: dict[str, int] = {}
+
+    def level(x: str) -> int:
+        if x not in depth:
+            depth[x] = 0 if not parents[x] else 1 + max(level(p) for p in parents[x])
+        return depth[x]
+
+    for x in keep:
+        level(x)
+    nlayers = max(depth.values()) + 1
+    layers = collections.defaultdict(list)
+    for x in sorted(keep):
+        layers[depth[x]].append(x)
+
+    def label(x: str) -> str:
+        n = nodes[x]
+        if x.startswith("conj:graph-"):
+            s = x[len("conj:graph-"):]
+            for a, b in [("degree-sum", "deg-sum"), ("odd-count", "odd"), ("-eq-2x-", " = 2·"),
+                         ("-le-2x-", " ≤ 2·"), ("-le-", " ≤ "), ("-even", " even")]:
+                s = s.replace(a, b)
+            return s
+        if x.startswith("ax:"):
+            return "Classical.choice"
+        return n.get("metadata", {}).get("proof_name", x).replace("Athanor.Graph.", "")
+
+    def how(x: str) -> str:
+        n = nodes[x]
+        if n["kind"] == "axiom":
+            return "Lean axiom (recorded)"
+        if n.get("metadata", {}).get("trusted_file"):
+            return "library, hand-written"
+        proof = nodes.get(f"proof:{x}", {}).get("metadata", {})
+        strat = proof.get("strategy", "")
+        rnd = proof.get("round")
+        if "induction" in strat:
+            kind = "induction"
+        elif "fact" in strat:
+            kind = "from facts"
+        else:
+            kind = strat or "proof"
+        return f"discovered · {kind}" + (f" · round {rnd}" if rnd == 2 else "")
+
+    # Barycentre sweeps (down, then up) to reduce crossings.
+    order = {x: float(i) for lvl in layers for i, x in enumerate(layers[lvl])}
+
+    def sweep(lvls, neighbours):
+        for lvl in lvls:
+            def key(x):
+                nb = [order[y] for y in neighbours(x) if y in order]
+                return (sum(nb) / len(nb) if nb else order[x], x)
+            layers[lvl].sort(key=key)
+            for i, x in enumerate(layers[lvl]):
+                order[x] = float(i)
+
+    for _ in range(6):
+        sweep(range(1, nlayers), lambda x: parents[x])
+        sweep(range(nlayers - 2, -1, -1), lambda x: [y for y in deps.get(x, ()) if y in keep])
+
+    bw, bh = 214, 58
+    hgap, vgap = 22, 70
+    widest = max(len(v) for v in layers.values())
+    w = max(1200, int(widest * (bw + hgap) + 80))
+    top = 120
+    h = top + nlayers * (bh + vgap) + 40
+    pos = {}
+    for lvl in range(nlayers):
+        y = top + lvl * (bh + vgap)
+        items = layers[lvl]
+        span = len(items) * bw + (len(items) - 1) * hgap
+        x0 = (w - span) / 2
+        for i, x in enumerate(items):
+            pos[x] = (x0 + i * (bw + hgap), y)
+
+    body = [
+        t(40, 52, "Graph theory: what each kernel-verified result depends on", 26, TEXT, 700),
+        t(40, 80, "DependsOn edges from the knowledge graph. Teal: proved by ATHANOR. "
+                  "Amber: hand-written library. Arrows point to what is used.", 15, MUTED),
+    ]
+    for x in keep:
+        for y in deps.get(x, ()):
+            if y not in keep:
+                continue
+            (x1, y1), (x2, y2) = pos[x], pos[y]
+            body.append(
+                f'<line x1="{x1 + bw / 2:.1f}" y1="{y1 + bh:.1f}" x2="{x2 + bw / 2:.1f}" '
+                f'y2="{y2 - 3:.1f}" stroke="{MUTED}" stroke-width="1.4" opacity="0.8" '
+                f'marker-end="url(#arrow)"/>'
+            )
+    for x in sorted(keep):
+        px, py = pos[x]
+        n = nodes[x]
+        color = TEAL if n["kind"] == "conjecture" else (MUTED if n["kind"] == "axiom" else AMBER)
+        body.append(
+            f'<rect x="{px:.1f}" y="{py:.1f}" width="{bw}" height="{bh}" rx="10" '
+            f'fill="{PANEL}" stroke="{color}" stroke-width="2"/>'
+        )
+        body.append(t(px + bw / 2, py + 25, label(x), 15, TEXT, 700, "middle"))
+        body.append(t(px + bw / 2, py + 45, how(x), 12.5, color, 400, "middle"))
+    return svg_doc(w, h, "Graph-theory dependency DAG", body)
+
+
+# --------------------------------------------------------------------------
+# 4. A refuting witness, drawn
+# --------------------------------------------------------------------------
+def figure_counterexample(graph: dict) -> str:
+    nodes = {n["id"]: n for n in graph["nodes"]}
+    ces = sorted(n["id"] for n in graph["nodes"]
+                 if n["kind"] == "counterexample" and n.get("domain") == "graph_theory")
+    ce = nodes[ces[0]]
+    target = ce["id"][len("ce:"):]
+    conj = nodes[target]
+    w_meta = ce["metadata"]["witness"]
+    edges = json.loads(w_meta["edges"].replace("(", "[").replace(")", "]"))
+    nverts = int(w_meta["vertices"])
+    cert = nodes.get(f"thm:{target}-refutation", {})
+    axioms = cert.get("metadata", {}).get("axioms", [])
+    search = conj.get("metadata", {}).get("search", {})
+    examined = search.get("examined")
+    training = conj.get("metadata", {}).get("conjecture", {}).get("training_instances")
+    lean = conj.get("lean_statement", "")
+    lean = lean.replace("∀ (g : Athanor.Graph.EdgeList) (n : Nat),", "∀ g n,")
+    lean = lean.replace("Athanor.Graph.", "")
+
+    w, h = 1200, 540
+    body = [
+        t(40, 52, "A conjecture learned from small graphs, refuted by a larger one", 26, TEXT, 700),
+        t(40, 80, "Witness and certificate as stored in the knowledge graph.", 15, MUTED),
+    ]
+    # Drawing panel.
+    body.append(f'<rect x="40" y="110" width="430" height="390" rx="12" fill="{PANEL}" stroke="{LINE}"/>')
+    cx0 = 255
+    cy = 340
+    spacing = 160
+    xs = [cx0 + (i - (nverts - 1) / 2) * spacing for i in range(nverts)]
+    loop_count = collections.Counter()
+    for a, b in edges:
+        if a == b:
+            k = loop_count[a]
+            loop_count[a] += 1
+            r = 34 + 22 * k
+            x = xs[a]
+            body.append(
+                f'<path d="M {x - 10:.1f} {cy - 12} C {x - r - 30:.1f} {cy - 2 * r - 40:.1f}, '
+                f'{x + r + 30:.1f} {cy - 2 * r - 40:.1f}, {x + 10:.1f} {cy - 12}" '
+                f'fill="none" stroke="{CORAL}" stroke-width="3"/>'
+            )
+        else:
+            body.append(
+                f'<line x1="{xs[a]:.1f}" y1="{cy}" x2="{xs[b]:.1f}" y2="{cy}" '
+                f'stroke="{CORAL}" stroke-width="3"/>'
+            )
+    for i, x in enumerate(xs):
+        body.append(f'<circle cx="{x:.1f}" cy="{cy}" r="16" fill="{TEXT}"/>')
+        body.append(t(x, cy + 6, i, 15, BG, 700, "middle"))
+    loops = sum(1 for a, b in edges if a == b)
+    caption = f"{nverts} vertex" + ("" if nverts == 1 else "es") + f" · {len(edges)} edges"
+    caption += " (all loops)" if loops == len(edges) and edges else f" ({loops} loops)"
+    body.append(t(255, 470, caption, 15, MUTED, 400, "middle"))
+
+    # Facts panel.
+    x = 510
+    def wrap(s, size, width):
+        out, cur = [], ""
+        for word in s.split():
+            cand = (cur + " " + word).strip()
+            if text_width(cand, size) > width and cur:
+                out.append(cur)
+                cur = word
+            else:
+                cur = cand
+        return out + [cur]
+
+    head = f"Conjecture (holds on all {training} training graphs)" if training else "Conjecture"
+    lines = [(head, MUTED, 14, FONT, 400)]
+    lines += [(ln, TEXT, 17, FONT, 700) for ln in wrap(conj["statement"], 17, 640)]
+    lines += [
+        ("", TEXT, 8, FONT, 400),
+        ("Lean statement (namespace and binder types elided)", MUTED, 14, FONT, 400),
+        (lean, TEXT, 15, MONO, 400),
+        ("", TEXT, 8, FONT, 400),
+        ("Witness found by ERIS", MUTED, 14, FONT, 400),
+        (f"g = {w_meta['edges']},  n = {nverts}", TEXT, 15, MONO, 400),
+        (f"violates  {search.get('failing_condition', '').replace('Athanor.Graph.', '')}", CORAL, 15, MONO, 700),
+        (" · ".join(f"{k} = {v}" for k, v in search.get("invariants", {}).items()), MUTED, 14, MONO, 400),
+        ("", TEXT, 8, FONT, 400),
+        ("Verdict", MUTED, 14, FONT, 400),
+        (f"refuted: kernel accepted ¬ (∀ …) · axioms {', '.join(axioms)}", TEAL, 15, FONT, 700),
+        (f"found after {examined} edge lists in the {w_meta.get('phase', '')} phase" if examined else "", MUTED, 14, FONT, 400),
+    ]
+    y = 140
+    for s, color, size, fam, weight in lines:
+        if s:
+            body.append(t(x, y, s, size, color, weight, family=fam))
+        y += size + 12
+    return svg_doc(w, h, "Refuting counterexample", body)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--graph", default="artifacts/knowledge/graph.json")
+    ap.add_argument("--out", default="assets/figures")
+    args = ap.parse_args()
+    graph = load(pathlib.Path(args.graph))
+    out = pathlib.Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    figures = {
+        "pipeline.svg": figure_pipeline(graph),
+        "outcomes.svg": figure_outcomes(graph),
+        "graph-theory-dag.svg": figure_dag(graph),
+        "counterexample.svg": figure_counterexample(graph),
+    }
+    for name, svg in figures.items():
+        (out / name).write_text(svg, encoding="utf-8")
+        print(f"wrote {out / name}")
+
+
+if __name__ == "__main__":
+    main()

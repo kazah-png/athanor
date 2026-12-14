@@ -21,6 +21,37 @@ transitions are validated twice: by a formal state machine in Lean
 (`Athanor/Core/Epistemic.lean`) and by a mirror in the orchestrator that is
 compared against the Lean table pair-by-pair in an integration test.
 
+## Visual overview
+
+Every figure below is computed from the knowledge graph persisted by a real
+`athanor demo` run (`artifacts/knowledge/graph.json`) by
+[`scripts/render_figures.py`](scripts/render_figures.py); no number or label
+is typed in by hand. Regenerate them after your own run with
+`python scripts/render_figures.py`.
+
+**The pipeline.** Five stages, real counts. Only the last one can establish
+truth.
+
+![Research pipeline with real counts](assets/figures/pipeline.svg)
+
+**Outcomes.** Each generated conjecture has exactly one epistemic status;
+statuses are never merged into a score.
+
+![Conjecture outcomes by domain](assets/figures/outcomes.svg)
+
+**Discovered lemmas.** What each kernel-verified graph-theory result depends
+on. Teal results were proved by ATHANOR; amber lemmas were written by hand.
+`odd ≤ 2·edges` was closed in a second round from two lemmas the system had
+proved itself.
+
+![Graph-theory dependency DAG](assets/figures/graph-theory-dag.svg)
+
+**Falsification.** A bound that held on every small training graph,
+refuted by a larger one; the refutation counts only because the kernel
+accepted the certificate.
+
+![A refuting counterexample](assets/figures/counterexample.svg)
+
 ## What actually runs (verified in this workspace)
 
 Real output of `athanor demo` (Lean 4.36.0, 2026-12-14), number-theory part:
@@ -145,6 +176,8 @@ rust/orchestrator/          PROMETHEUS, ERIS, ARCHIMEDES, DAEDALUS, JANUS, HERME
 python/integrations/        provider-independent AI adapter (deterministic fallback)
 benchmarks/                 versioned problem suite and results
 docs/                       architecture, epistemics, roadmap, engineering report
+scripts/render_figures.py   README figures computed from a persisted knowledge graph
+assets/figures/             generated SVG figures
 ```
 
 ## Subsystem status

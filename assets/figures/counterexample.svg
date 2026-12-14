@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 540" width="1200" height="540" role="img" aria-label="Refuting counterexample">
+<title>Refuting counterexample</title>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#93A1B0"/></marker>
+</defs>
+<rect width="1200" height="540" fill="#0E1116" rx="14"/>
+<text x="40.0" y="52.0" fill="#F2F5F8" font-family="Arial, Helvetica, sans-serif" font-size="26" font-weight="700" text-anchor="start">A conjecture learned from small graphs, refuted by a larger one</text>
+<text x="40.0" y="80.0" fill="#93A1B0" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" text-anchor="start">Witness and certificate as stored in the knowledge graph.</text>
+<rect x="40" y="110" width="430" height="390" rx="12" fill="#151B23" stroke="#2A3441"/>
+<path d="M 245.0 328 C 191.0 232.0, 319.0 232.0, 265.0 328" fill="none" stroke="#F0605A" stroke-width="3"/>
+<path d="M 245.0 328 C 169.0 188.0, 341.0 188.0, 265.0 328" fill="none" stroke="#F0605A" stroke-width="3"/>
+<path d="M 245.0 328 C 147.0 144.0, 363.0 144.0, 265.0 328" fill="none" stroke="#F0605A" stroke-width="3"/>
+<circle cx="255.0" cy="340" r="16" fill="#F2F5F8"/>
+<text x="255.0" y="346.0" fill="#0E1116" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700" text-anchor="middle">0</text>
+<text x="255.0" y="470.0" fill="#93A1B0" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" text-anchor="middle">1 vertex · 3 edges (all loops)</text>
+<text x="510.0" y="140.0" fill="#93A1B0" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="400" text-anchor="start">Conjecture (holds on all 25 training graphs)</text>
+<text x="510.0" y="166.0" fill="#F2F5F8" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="700" text-anchor="start">In every finite multigraph, the number of edges is at most twice the</text>
+<text x="510.0" y="195.0" fill="#F2F5F8" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="700" text-anchor="start">number of vertices.</text>
+<text x="510.0" y="244.0" fill="#93A1B0" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="400" text-anchor="start">Lean statement (namespace and binder types elided)</text>
+<text x="510.0" y="270.0" fill="#F2F5F8" font-family="Consolas, 'DejaVu Sans Mono', monospace" font-size="15" font-weight="400" text-anchor="start">∀ g n, WellFormed g n → g.length ≤ 2 * n</text>
+<text x="510.0" y="317.0" fill="#93A1B0" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="400" text-anchor="start">Witness found by ERIS</text>
+<text x="510.0" y="343.0" fill="#F2F5F8" font-family="Consolas, 'DejaVu Sans Mono', monospace" font-size="15" font-weight="400" text-anchor="start">g = [(0, 0), (0, 0), (0, 0)],  n = 1</text>
+<text x="510.0" y="370.0" fill="#F0605A" font-family="Consolas, 'DejaVu Sans Mono', monospace" font-size="15" font-weight="700" text-anchor="start">violates  g.length ≤ 2 * n</text>
+<text x="510.0" y="397.0" fill="#93A1B0" font-family="Consolas, 'DejaVu Sans Mono', monospace" font-size="14" font-weight="400" text-anchor="start">degree-sum = 6 · edges = 3 · loops = 3 · odd-count = 0 · vertices = 1</text>
+<text x="510.0" y="443.0" fill="#93A1B0" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="400" text-anchor="start">Verdict</text>
+<text x="510.0" y="469.0" fill="#4CC9C0" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700" text-anchor="start">refuted: kernel accepted ¬ (∀ …) · axioms propext, Quot.sound</text>
+<text x="510.0" y="496.0" fill="#93A1B0" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="400" text-anchor="start">found after 5 edge lists in the exhaustive phase</text>
+</svg>
