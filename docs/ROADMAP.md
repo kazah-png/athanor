@@ -20,7 +20,7 @@ Status legend: **DONE** (this build), **PARTIAL**, **PLANNED**, **BLOCKED**
 - Evaluation: integration tests (persistence, cycles, illegal transitions).
 - Failure: silent corruption, dangling edges, history rewriting.
 
-## M2 — Automated conjecture generation — DONE (M1 subset)
+## M2 — Automated conjecture generation — DONE (templates + data-driven graph and sequence discovery)
 - Objective: deterministic, data-driven candidates with rationales.
 - Foundations: finite differences, enumeration, divisibility, generalisation.
 - Engineering: six generators; structured `Conjecture` records.

@@ -398,7 +398,8 @@ fn every_seeded_foundation_passes_the_kernel_audit() {
 
 #[test]
 fn graph_certificates_and_fact_proofs_pass_the_kernel() {
-    use athanor::graphs::{self, Fact, GraphSearch, Invariant, Relation, Window};
+    use athanor::graphs::{self, GraphSearch, Invariant, Relation, Window};
+    use athanor::research::{fact_script, Fact};
     let v = verifier();
     // A false bound learned from tiny graphs is refuted with a kernel certificate.
     let bad = Relation::Le(Invariant::Edges, Invariant::Vertices);
@@ -423,7 +424,7 @@ fn graph_certificates_and_fact_proofs_pass_the_kernel() {
         .verify(&athanor::lean::ProofRequest {
             theorem_name: "it_graph_handshake".into(),
             statement: hs.lean_statement(),
-            script: graphs::fact_script(&[fact]),
+            script: fact_script("intro g n hg", &[fact]),
         })
         .unwrap();
     assert!(ok.accepted, "{:?}\n{}", ok.rejected_reason, ok.diagnostics);
@@ -433,8 +434,33 @@ fn graph_certificates_and_fact_proofs_pass_the_kernel() {
         .verify(&athanor::lean::ProofRequest {
             theorem_name: "it_graph_bare".into(),
             statement: hs.lean_statement(),
-            script: graphs::fact_script(&[]),
+            script: fact_script("intro g n hg", &[]),
         })
         .unwrap();
     assert!(!bare.accepted);
+}
+
+#[test]
+fn discovered_sequence_relation_is_proved_by_the_generic_induction() {
+    use athanor::research::Candidate;
+    use athanor::sequences;
+    let v = verifier();
+    let cands = sequences::generate();
+    let geo = cands
+        .iter()
+        .find(|c| c.relation.math() == "Σ2ⁱ + 1 = 2ⁿ")
+        .expect("geometric relation discovered from data");
+    let report = v
+        .verify(&athanor::lean::ProofRequest {
+            theorem_name: "it_seq_geo".into(),
+            statement: geo.lean_statement(),
+            script: sequences::list_induction_script(),
+        })
+        .unwrap();
+    assert!(
+        report.accepted,
+        "{:?}
+{}",
+        report.rejected_reason, report.diagnostics
+    );
 }

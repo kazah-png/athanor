@@ -359,3 +359,36 @@ proof path is unchanged.
 * Honest reading: both results are classical. The point is that the system
   now has generic tools for divisibility-by-residues and truncated
   subtraction, which earlier made these cases inconclusive.
+
+## AA. Integer-sequence discovery through a shared research loop
+
+* Refactor: the graph pipeline was generalised into `research::Candidate` +
+  `pipeline::run_candidates`, so the rules for `formally_verified` and
+  `refuted` exist once for every data-driven domain. The graph run after the
+  refactor reproduces the previous results exactly (9 verified, 2 refuted;
+  `odd ≤ 2·edges` still closed in round 2 from the same two lemmas).
+* Discovery: exhaustive search of integer relations (coefficients −6…6, at
+  most four of ten invariants, smallest ℓ¹ per support, minimal supports
+  only) vanishing on `n = 0…5`. Output, unedited:
+
+| Discovered relation | Validation `n ≤ 100` | Kernel |
+|---|---|---|
+| `2·Σi + n = n²` | no counterexample | verified (rediscovers `thm:sum-first-odds`) |
+| `Σ2ⁱ + 1 = 2ⁿ` | no counterexample | verified |
+| `Σi + 3·Σi² + n² = n³` | no counterexample | verified |
+| `3·Σi + 3·Σi² + n = n³` | no counterexample | verified |
+| `6·Σi² + 3n² = 2n³ + n` | no counterexample | verified |
+| `4·Σi³ + 2n³ = n⁴ + n²` | no counterexample | verified |
+
+* Every proof is the same generic script (`seq_induction_lists`): induction,
+  one unfolding step of every `List.range` sum, product expansion, `omega`.
+  Prototyped by hand in Lean first; axioms `propext`, `Quot.sound`.
+* No sequence candidate was refuted. The training window was not weakened to
+  manufacture refutations.
+* Honest reading: all six are classical identities (Nicomachus, sum of
+  squares, geometric series, telescoping). What is new for ATHANOR is that
+  the statements come from data rather than from templates.
+* Demo: 27 verified / 3 refuted / 0 inconclusive; 86 nodes, 127 edges;
+  integrity OK; audit 11/11; wall time ≈ 14 min. Benchmark not re-run: the
+  numeric proof path is unchanged.
+* Tests: 55 unit + 11 integration; clippy/rustfmt clean.

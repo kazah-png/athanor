@@ -14,6 +14,8 @@
 
 use crate::json::Json;
 use crate::lean::ProofRequest;
+use crate::model::Domain;
+use crate::research::{Candidate, Falsification};
 
 /// An edge list, as in Lean: ordered pairs, loops allowed, repeats allowed.
 pub type Graph = Vec<(u32, u32)>;
@@ -437,42 +439,6 @@ pub fn certificate(relation: Relation, witness: &GraphWitness, name: &str) -> Pr
     }
 }
 
-/// A fact usable as a hypothesis in the context `g n hg`.
-///
-/// * Library facts name an audited theorem of the trusted Lean library.
-/// * Discovered facts are previously verified conjectures. Their generated
-///   proofs live in files that are not imported, so they are **inlined** as
-///   `have Lk : <statement> := by <script>` and re-checked by the kernel inside
-///   every proof that uses them. No trust is added by reusing them.
-#[derive(Clone, Debug)]
-pub struct Fact {
-    pub node_id: String,
-    pub proof_name: String,
-    pub args: String,
-    /// `(statement, script)` for an inlined, re-verified discovered lemma.
-    pub inline: Option<(String, String)>,
-}
-
-impl Fact {
-    pub fn library(node_id: &str, proof_name: &str, args: &str) -> Fact {
-        Fact {
-            node_id: node_id.into(),
-            proof_name: proof_name.into(),
-            args: args.into(),
-            inline: None,
-        }
-    }
-
-    pub fn discovered(node_id: &str, statement: &str, script: &str) -> Fact {
-        Fact {
-            node_id: node_id.into(),
-            proof_name: String::new(),
-            args: "g n hg".into(),
-            inline: Some((statement.into(), script.into())),
-        }
-    }
-}
-
 /// Unfolds every recursive graph definition used by the invariants.
 const UNFOLD: &str = "Athanor.Graph.oddCount, Athanor.Graph.degreeSum, Athanor.Graph.loopCount, Athanor.Graph.ind, beq_iff_eq";
 
@@ -493,56 +459,87 @@ pub fn induction_script() -> String {
     .join("\n")
 }
 
-/// The given facts as hypotheses, then `omega`.
-pub fn fact_script(facts: &[Fact]) -> String {
-    let mut lines = Vec::new();
-    for (i, f) in facts.iter().enumerate() {
-        if let Some((statement, script)) = &f.inline {
-            lines.push(format!("have L{i} : {statement} := by"));
-            for l in script.lines() {
-                lines.push(format!("  {l}"));
-            }
+impl Candidate for GraphConjecture {
+    fn id(&self) -> String {
+        self.relation.id()
+    }
+    fn english(&self) -> String {
+        self.relation.english()
+    }
+    fn lean_statement(&self) -> String {
+        self.relation.lean_statement()
+    }
+    fn domain(&self) -> Domain {
+        Domain::GraphTheory
+    }
+    fn generator(&self) -> &'static str {
+        "graph_invariant_relations"
+    }
+    fn rationale(&self) -> String {
+        format!(
+            "strongest template for this invariant pair that holds on all {} graphs of the training window",
+            self.training_instances
+        )
+    }
+    fn to_json(&self) -> Json {
+        GraphConjecture::to_json(self)
+    }
+    fn definitions(&self) -> Vec<(&'static str, &'static str)> {
+        vec![
+            ("def:graph-well-formed", "WellFormed"),
+            ("def:graph-degree-sum", "degreeSum"),
+            ("def:graph-odd-count", "oddCount"),
+            ("def:graph-loop-count", "loopCount"),
+        ]
+    }
+    fn falsify(&self, seed: u64) -> Falsification {
+        let window = Window::VALIDATION;
+        let search = falsify(self.relation, window, seed, 20_000);
+        let json = search.to_json(self.relation, window);
+        match search {
+            GraphSearch::Counterexample { witness, .. } => Falsification::Witness {
+                summary: format!(
+                    "witness {} on {} vertices ({} phase)",
+                    witness.lean_graph(),
+                    witness.vertices,
+                    witness.phase
+                ),
+                certificate: certificate(
+                    self.relation,
+                    &witness,
+                    &format!("refute_{}", sanitize(&self.id())),
+                ),
+                json,
+            },
+            GraphSearch::NoCounterexample {
+                exhaustive, random, ..
+            } => Falsification::Survived {
+                summary: format!("{exhaustive} exhaustive + {random} seeded random graphs"),
+                json,
+            },
         }
     }
-    lines.push("intro g n hg".to_string());
-    for (i, f) in facts.iter().enumerate() {
-        let head = if f.inline.is_some() {
-            format!("L{i}")
-        } else {
-            f.proof_name.clone()
-        };
-        lines.push(format!("have f{i} := {head} {}", f.args));
+    fn certificate_dependencies(&self) -> Vec<&'static str> {
+        vec!["thm:well-formed-decidable"]
     }
-    lines.push("omega".to_string());
-    lines.join("\n")
+    fn intro(&self) -> &'static str {
+        "intro g n hg"
+    }
+    fn fact_prefix(&self) -> &'static str {
+        "∀ (g : Athanor.Graph.EdgeList) (n : Nat), Athanor.Graph.WellFormed g n →"
+    }
+    fn fact_args(&self) -> &'static str {
+        "g n hg"
+    }
+    fn structural_strategies(&self) -> Vec<(String, String)> {
+        vec![("graph_induction_vertices".to_string(), induction_script())]
+    }
 }
 
-/// Generic proof portfolio: bare `omega`, induction on vertices, each fact
-/// alone, then all facts together. Each entry lists the facts it uses.
-pub fn strategies(facts: &[Fact]) -> Vec<(String, String, Vec<String>)> {
-    let mut out = vec![
-        ("graph_omega".to_string(), fact_script(&[]), Vec::new()),
-        (
-            "graph_induction_vertices".to_string(),
-            induction_script(),
-            Vec::new(),
-        ),
-    ];
-    for f in facts {
-        out.push((
-            format!("graph_fact_omega[{}]", f.node_id),
-            fact_script(std::slice::from_ref(f)),
-            vec![f.node_id.clone()],
-        ));
-    }
-    if facts.len() > 1 {
-        out.push((
-            "graph_all_facts_omega".to_string(),
-            fact_script(facts),
-            facts.iter().map(|f| f.node_id.clone()).collect(),
-        ));
-    }
-    out
+fn sanitize(s: &str) -> String {
+    s.chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .collect()
 }
 
 #[cfg(test)]
@@ -550,24 +547,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn inlined_facts_are_declared_before_use() {
-        let lib = Fact::library("thm:handshake", "Athanor.Graph.handshake", "g n hg");
-        let found = Fact::discovered(
-            "conj:x",
-            "∀ (g : Athanor.Graph.EdgeList) (n : Nat), P",
-            "intro g n hg\nomega",
-        );
-        let s = fact_script(&[lib, found]);
-        let lines: Vec<&str> = s.lines().collect();
-        assert_eq!(
-            lines[0],
-            "have L1 : ∀ (g : Athanor.Graph.EdgeList) (n : Nat), P := by"
-        );
-        assert_eq!(lines[1], "  intro g n hg");
-        assert!(s.contains("have f0 := Athanor.Graph.handshake g n hg"));
-        assert!(s.contains("have f1 := L1 g n hg"));
-        assert!(s.ends_with("omega"));
-        assert!(induction_script().contains("induction n with"));
+    fn graph_candidates_offer_the_vertex_induction() {
+        let c = generate(Window::TRAINING).remove(0);
+        let st = c.structural_strategies();
+        assert_eq!(st[0].0, "graph_induction_vertices");
+        assert!(st[0].1.contains("induction n with"));
+        assert_eq!(c.intro(), "intro g n hg");
     }
 
     #[test]

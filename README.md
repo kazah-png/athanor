@@ -72,9 +72,18 @@ Real output of `athanor demo` (Lean 4.36.0, 2026-12-14), number-theory part:
 | n² + n + 41 is prime for all n | `refuted` | witness n = 40; kernel-checked `evalB … = some false` certificate |
 | 6 ∣ n³ − n | `formally_verified` | `residue_cases_omega`: `Nat.pow_mod`, split on n mod 6, `omega`; axioms `propext`, `Quot.sound` |
 
-The graph-theory part adds 11 candidates: 9 verified, 2 refuted (see
-`docs/ENGINEERING_REPORT.md`, sections X–Y). Whole demo: **21 verified,
-3 refuted, 0 inconclusive**; foundation audit 11/11; integrity OK.
+Two data-driven domains run through the same research loop:
+
+* **Graph theory** — 11 invariant relations learned from 25 small graphs:
+  9 verified, 2 refuted by a larger validation window (sections X–Y of
+  `docs/ENGINEERING_REPORT.md`).
+* **Integer sequences** — 6 integer relations discovered from `n ≤ 5`
+  (e.g. `4·Σi³ + 2n³ = n⁴ + n²`, `6·Σi² + 3n² = 2n³ + n`, `Σ2ⁱ + 1 = 2ⁿ`):
+  exact check up to `n = 100`, all 6 proved by one generic list induction
+  (section AA).
+
+Whole demo: **27 verified, 3 refuted, 0 inconclusive**; foundation audit
+11/11; integrity OK (86 nodes, 127 edges).
 
 Benchmark suite (`athanor bench`): **11/11 formalised, 9 kernel-verified,
 2 kernel-refuted, 0 inconclusive**.
@@ -190,6 +199,8 @@ assets/figures/             generated SVG figures
 | Graph research loop: invariant conjectures, exhaustive+random falsification, fact-based proofs, minimisation | IMPLEMENTED, TESTED |
 | Discovered-lemma reuse: verified conjectures inlined and re-verified, induction strategy, second proof round | IMPLEMENTED, TESTED |
 | Shape-derived strategies: residue classes for `m ∣ e(n)`, predecessor induction for truncated subtraction | IMPLEMENTED, TESTED |
+| Shared research loop (`Candidate` trait): one implementation of the epistemic rules for every data-driven domain | IMPLEMENTED, TESTED |
+| Integer-sequence discovery: minimal-support integer relations from data, exact validation, generic list induction | IMPLEMENTED, TESTED |
 | Foundation audit: registry statements/axioms re-checked by the kernel | IMPLEMENTED, TESTED (tampering detected) |
 | Knowledge graph: persistence, revisions, queries, integrity | IMPLEMENTED, TESTED |
 | Transition-table parity Lean ↔ Rust | IMPLEMENTED, TESTED |

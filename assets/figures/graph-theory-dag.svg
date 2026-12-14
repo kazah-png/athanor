@@ -6,17 +6,17 @@
 <rect width="1496" height="672" fill="#0E1116" rx="14"/>
 <text x="40.0" y="52.0" fill="#F2F5F8" font-family="Arial, Helvetica, sans-serif" font-size="26" font-weight="700" text-anchor="start">Graph theory: what each kernel-verified result depends on</text>
 <text x="40.0" y="80.0" fill="#93A1B0" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" text-anchor="start">DependsOn edges from the knowledge graph. Teal: proved by ATHANOR. Amber: hand-written library. Arrows point to what is used.</text>
-<line x1="394.0" y1="306.0" x2="630.0" y2="373.0" stroke="#93A1B0" stroke-width="1.4" opacity="0.8" marker-end="url(#arrow)"/>
-<line x1="866.0" y1="306.0" x2="866.0" y2="373.0" stroke="#93A1B0" stroke-width="1.4" opacity="0.8" marker-end="url(#arrow)"/>
-<line x1="630.0" y1="306.0" x2="630.0" y2="373.0" stroke="#93A1B0" stroke-width="1.4" opacity="0.8" marker-end="url(#arrow)"/>
 <line x1="158.0" y1="306.0" x2="630.0" y2="373.0" stroke="#93A1B0" stroke-width="1.4" opacity="0.8" marker-end="url(#arrow)"/>
-<line x1="630.0" y1="434.0" x2="748.0" y2="501.0" stroke="#93A1B0" stroke-width="1.4" opacity="0.8" marker-end="url(#arrow)"/>
+<line x1="394.0" y1="178.0" x2="630.0" y2="245.0" stroke="#93A1B0" stroke-width="1.4" opacity="0.8" marker-end="url(#arrow)"/>
+<line x1="394.0" y1="178.0" x2="866.0" y2="245.0" stroke="#93A1B0" stroke-width="1.4" opacity="0.8" marker-end="url(#arrow)"/>
 <line x1="866.0" y1="178.0" x2="1338.0" y2="245.0" stroke="#93A1B0" stroke-width="1.4" opacity="0.8" marker-end="url(#arrow)"/>
 <line x1="866.0" y1="178.0" x2="158.0" y2="245.0" stroke="#93A1B0" stroke-width="1.4" opacity="0.8" marker-end="url(#arrow)"/>
 <line x1="630.0" y1="178.0" x2="394.0" y2="245.0" stroke="#93A1B0" stroke-width="1.4" opacity="0.8" marker-end="url(#arrow)"/>
 <line x1="630.0" y1="178.0" x2="1102.0" y2="245.0" stroke="#93A1B0" stroke-width="1.4" opacity="0.8" marker-end="url(#arrow)"/>
-<line x1="394.0" y1="178.0" x2="866.0" y2="245.0" stroke="#93A1B0" stroke-width="1.4" opacity="0.8" marker-end="url(#arrow)"/>
-<line x1="394.0" y1="178.0" x2="630.0" y2="245.0" stroke="#93A1B0" stroke-width="1.4" opacity="0.8" marker-end="url(#arrow)"/>
+<line x1="394.0" y1="306.0" x2="630.0" y2="373.0" stroke="#93A1B0" stroke-width="1.4" opacity="0.8" marker-end="url(#arrow)"/>
+<line x1="866.0" y1="306.0" x2="866.0" y2="373.0" stroke="#93A1B0" stroke-width="1.4" opacity="0.8" marker-end="url(#arrow)"/>
+<line x1="630.0" y1="306.0" x2="630.0" y2="373.0" stroke="#93A1B0" stroke-width="1.4" opacity="0.8" marker-end="url(#arrow)"/>
+<line x1="630.0" y1="434.0" x2="748.0" y2="501.0" stroke="#93A1B0" stroke-width="1.4" opacity="0.8" marker-end="url(#arrow)"/>
 <rect x="641.0" y="504.0" width="214" height="58" rx="10" fill="#151B23" stroke="#93A1B0" stroke-width="2"/>
 <text x="748.0" y="529.0" fill="#F2F5F8" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700" text-anchor="middle">Classical.choice</text>
 <text x="748.0" y="549.0" fill="#93A1B0" font-family="Arial, Helvetica, sans-serif" font-size="12.5" font-weight="400" text-anchor="middle">Lean axiom (recorded)</text>

@@ -77,6 +77,11 @@ duplicate statements.
 
 ## Extension points
 
+* **New data-driven domain:** implement `research::Candidate` (Lean statement,
+  falsification, kernel certificate, shape-derived strategies, fact scope).
+  The pipeline's `run_candidates` then applies the shared epistemic rules,
+  dependency minimisation, discovered-lemma reuse and the second proof round.
+  `graphs.rs` and `sequences.rs` are the two current implementations.
 * `Conjecture` generators (add a module function plus a test).
 * Tactic strategies (generic scripts only).
 * Search spaces and shrinking policies.

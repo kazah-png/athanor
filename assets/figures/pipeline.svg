@@ -9,7 +9,7 @@
 <rect x="40" y="120" width="196" height="150" rx="12" fill="#151B23" stroke="#E8A33D" stroke-width="2"/>
 <text x="58.0" y="156.0" fill="#E8A33D" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="700" text-anchor="start">PROMETHEUS</text>
 <text x="58.0" y="180.0" fill="#93A1B0" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="400" text-anchor="start">propose</text>
-<text x="58.0" y="216.0" fill="#F2F5F8" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" text-anchor="start">24 conjectures</text>
+<text x="58.0" y="216.0" fill="#F2F5F8" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" text-anchor="start">30 conjectures</text>
 <text x="58.0" y="238.0" fill="#F2F5F8" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" text-anchor="start">from data + patterns</text>
 <line x1="240" y1="195.0" x2="266" y2="195.0" stroke="#93A1B0" stroke-width="2" marker-end="url(#arrow)"/>
 <rect x="270" y="120" width="196" height="150" rx="12" fill="#151B23" stroke="#93A1B0" stroke-width="2"/>
@@ -33,12 +33,12 @@
 <rect x="960" y="120" width="196" height="150" rx="12" fill="#151B23" stroke="#F2F5F8" stroke-width="2"/>
 <text x="978.0" y="156.0" fill="#F2F5F8" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="700" text-anchor="start">LEAN KERNEL</text>
 <text x="978.0" y="180.0" fill="#93A1B0" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="400" text-anchor="start">decide</text>
-<text x="978.0" y="216.0" fill="#F2F5F8" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" text-anchor="start">119 kernel checks</text>
+<text x="978.0" y="216.0" fill="#F2F5F8" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" text-anchor="start">137 kernel checks</text>
 <text x="978.0" y="238.0" fill="#F2F5F8" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" text-anchor="start">audit 11/11</text>
 <text x="40.0" y="318.0" fill="#93A1B0" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700" text-anchor="start">Verdicts</text>
 <rect x="130" y="298" width="177" height="30" rx="15" fill="#151B23" stroke="#4CC9C0" stroke-width="1.5"/>
 <circle cx="145" cy="313" r="5" fill="#4CC9C0"/>
-<text x="157.0" y="318.0" fill="#F2F5F8" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" text-anchor="start">21 kernel-verified</text>
+<text x="157.0" y="318.0" fill="#F2F5F8" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" text-anchor="start">27 kernel-verified</text>
 <rect x="321.1" y="298" width="272" height="30" rx="15" fill="#151B23" stroke="#F0605A" stroke-width="1.5"/>
 <circle cx="336.1" cy="313" r="5" fill="#F0605A"/>
 <text x="348.1" y="318.0" fill="#F2F5F8" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" text-anchor="start">3 refuted (kernel certificate)</text>

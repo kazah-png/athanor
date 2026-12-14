@@ -341,7 +341,10 @@ def figure_counterexample(graph: dict) -> str:
     ce = nodes[ces[0]]
     target = ce["id"][len("ce:"):]
     conj = nodes[target]
-    w_meta = ce["metadata"]["witness"]
+    # The counterexample node stores either the bare witness or the full ERIS
+    # search record with the witness nested inside it.
+    w_full = ce["metadata"]["witness"]
+    w_meta = w_full.get("witness", w_full)
     edges = json.loads(w_meta["edges"].replace("(", "[").replace(")", "]"))
     nverts = int(w_meta["vertices"])
     cert = nodes.get(f"thm:{target}-refutation", {})

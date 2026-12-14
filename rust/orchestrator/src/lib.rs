@@ -18,6 +18,8 @@ pub mod json;
 pub mod lean;
 pub mod model;
 pub mod pipeline;
+pub mod research;
+pub mod sequences;
 pub mod store;
 
 /// Version of the orchestrator, used in provenance records.

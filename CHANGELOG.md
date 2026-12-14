@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### Integer-sequence discovery and a shared research loop
+- `research.rs`: `Candidate` trait and shared `Fact`/`fact_script`/portfolio.
+  The graph-specific loop in `pipeline.rs` was replaced by a single generic
+  `run_candidates` (formalise → falsify → certify or prove → minimise →
+  lemma reuse → round 2). Graph results are unchanged.
+- `sequences.rs`: ten invariants of `n` (`Σi`, `Σi²`, `Σi³`, `Σ2ⁱ`, `2ⁿ`,
+  `n⁴…n`, `1`). PROMETHEUS searches integer relations with coefficients in
+  −6…6 over at most four invariants that vanish on every `n ≤ 5`, keeps only
+  minimal supports and writes them without subtraction. ERIS checks
+  `n ≤ 100` exactly. ARCHIMEDES adds a generic `List.range` induction.
+- Result: 6 relations discovered, 6 survive validation, 6 kernel-verified
+  (2 Lean checks each). `2·Σi + n = n²` is linked `EquivalentTo` the seeded
+  `thm:sum-first-odds` (rediscovery). Demo: 27 verified / 3 refuted /
+  0 inconclusive; 86 nodes, 127 edges.
+- Figures regenerated; the renderer reads the nested ERIS witness record.
+- Tests: 55 unit + 11 integration.
+
 ### Visual overview
 - `scripts/render_figures.py` (standard library only) renders four SVG
   figures from a persisted knowledge graph: pipeline with real counts,
