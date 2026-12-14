@@ -334,3 +334,28 @@ proof path is unchanged.
 * Honest reading: these are textbook facts. What is new for the system is the
   mechanism (propose → falsify → prove → reuse), not the mathematics.
 * Tests: 49 unit + 10 integration; clippy/rustfmt clean.
+
+## Z. Shape-derived strategies close the two open number-theory cases
+
+* `residue_cases_omega` is generated from the AST of `∀ n, m ∣ e(n)` (literal
+  `m` in 2–12): it collects the powers `n ^ k` in `e`, adds `Nat.pow_mod` and
+  `n ≤ n ^ k` for each, splits on the residue `n % m` and calls `omega` with
+  the powers as atoms. Nothing in it refers to 6 or to `n³ − n`.
+* `induction_cases_pred` applies to universal statements containing `- 1`.
+* Prototyped by hand in Lean first (both accepted on the first try), then
+  generalised; unit tests check the scripts are derived from the shape and
+  that the strategies do not fire on other shapes.
+* `conj:div-six`: `induction_simp_omega` failed, `residue_cases_omega`
+  accepted. `conj:sum-range-closed`: `induction_simp_omega` and `simp_omega`
+  failed, `induction_cases_pred` accepted. Axioms `propext`, `Quot.sound`.
+* Demo: 21 verified / 3 refuted / 0 inconclusive; 74 nodes, 113 edges;
+  integrity OK; audit 11/11; wall time ≈ 14.5 min.
+* Benchmark: 11/11 formalised, 9 verified, 2 refuted, 0 inconclusive
+  (274 s). This needed a wiring fix: the benchmark used to pass no formula
+  body to proof search.
+* An integration test failed once in `Verifier::new` (CLI spawn) and passed
+  on re-run; the exact error was not captured. A bounded retry was added; two
+  further full runs passed (51 unit + 10 integration).
+* Honest reading: both results are classical. The point is that the system
+  now has generic tools for divisibility-by-residues and truncated
+  subtraction, which earlier made these cases inconclusive.

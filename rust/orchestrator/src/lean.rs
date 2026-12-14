@@ -131,10 +131,25 @@ impl Toolchain {
     pub fn policy(&self) -> Result<TrustPolicy> {
         let cli = self.cli();
         if cli.exists() {
-            let out = Command::new(&cli)
-                .arg("axiom-policy")
-                .current_dir(&self.lean_root)
-                .output()?;
+            // Bounded retry: on Windows, spawning the CLI can fail transiently
+            // while a scanner holds the executable (observed as an intermittent
+            // failure when integration tests start verifiers in parallel). The
+            // last error is propagated unchanged; nothing is assumed.
+            let mut attempt = 0;
+            let out = loop {
+                match Command::new(&cli)
+                    .arg("axiom-policy")
+                    .current_dir(&self.lean_root)
+                    .output()
+                {
+                    Ok(out) => break out,
+                    Err(_) if attempt < 2 => {
+                        attempt += 1;
+                        std::thread::sleep(std::time::Duration::from_millis(250));
+                    }
+                    Err(e) => return Err(e.into()),
+                }
+            };
             if out.status.success() {
                 let text = String::from_utf8_lossy(&out.stdout);
                 let json = Json::parse(text.trim())

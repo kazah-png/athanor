@@ -256,6 +256,110 @@ omega"
     ordered
 }
 
+/// Collect the distinct exponents `k ≥ 2` of powers `x_0 ^ k` in a term.
+fn var0_powers(t: &crate::formula::Term, out: &mut Vec<u32>) {
+    use crate::formula::Term;
+    match t {
+        Term::Pow(base, k) => {
+            if matches!(**base, Term::Var(0)) && *k >= 2 && !out.contains(k) {
+                out.push(*k);
+            }
+            var0_powers(base, out);
+        }
+        Term::Add(a, b) | Term::Mul(a, b) | Term::Mod(a, b) | Term::Div(a, b) | Term::Sub(a, b) => {
+            var0_powers(a, out);
+            var0_powers(b, out);
+        }
+        Term::Var(_) | Term::Lit(_) => {}
+    }
+}
+
+/// Residue-class strategy for `∀ v, m ∣ e(v)` with a small literal modulus.
+///
+/// Reduces divisibility to `e(v) % m = 0`, rewrites every power `v ^ k` with
+/// `Nat.pow_mod`, records `v ≤ v ^ k` (so truncated subtraction stays linear
+/// over the atoms `v ^ k`), splits on the `m` possible residues of `v` and
+/// closes each case with `omega`. Derived from the formula's shape only.
+pub fn residue_strategy(body: &Formula, v: &str) -> Option<Strategy> {
+    let inner = match body {
+        Formula::AllNat { x: 0, body } => body.as_ref(),
+        other => other,
+    };
+    let Formula::Dvd(crate::formula::Term::Lit(m), e) = inner else {
+        return None;
+    };
+    let m = *m;
+    if !(2..=12).contains(&m) {
+        return None;
+    }
+    let mut ks = Vec::new();
+    var0_powers(e, &mut ks);
+    ks.sort_unstable();
+    let mut lines = vec![
+        format!("intro {v}"),
+        "apply Nat.dvd_of_mod_eq_zero".to_string(),
+    ];
+    for (i, k) in ks.iter().enumerate() {
+        lines.push(format!(
+            "have p{i} : {v} ^ {k} % {m} = ({v} % {m}) ^ {k} % {m} := Nat.pow_mod {v} {k} {m}"
+        ));
+        lines.push(format!("have l{i} : {v} ≤ {v} ^ {k} := by"));
+        lines.push(format!("  cases {v} with"));
+        lines.push("  | zero => simp".to_string());
+        lines.push("  | succ _ => exact Nat.le_self_pow (by decide) _".to_string());
+    }
+    lines.push(format!(
+        "have hr : {v} % {m} < {m} := Nat.mod_lt _ (by decide)"
+    ));
+    let pows: Vec<String> = (0..ks.len()).map(|i| format!("p{i}")).collect();
+    lines.push(format!(
+        "generalize hq : {v} % {m} = r at {} hr",
+        pows.join(" ")
+    ));
+    let cases: Vec<String> = (0..m).map(|r| format!("r = {r}")).collect();
+    lines.push(format!("have hc : {} := by omega", cases.join(" ∨ ")));
+    let pats = vec!["rfl"; m as usize].join(" | ");
+    if pows.is_empty() {
+        lines.push(format!("rcases hc with {pats} <;> omega"));
+    } else {
+        lines.push(format!(
+            "rcases hc with {pats} <;> simp at {} <;> omega",
+            pows.join(" ")
+        ));
+    }
+    Some(Strategy {
+        name: "residue_cases_omega",
+        script: lines.join("\n"),
+    })
+}
+
+/// Induction that also splits the predecessor, for statements with truncated
+/// subtraction `… - 1`: in the successor case a second `cases` turns
+/// `(k + 1) - 1` into `k`, so the remaining goal is subtraction-free and the
+/// normalised products are closed by `omega`.
+pub fn induction_pred_strategy(statement: &str, v: &str) -> Option<Strategy> {
+    if !statement.contains('∀') || !statement.contains("- 1") {
+        return None;
+    }
+    let script = [
+        format!("intro {v}"),
+        format!("induction {v} with"),
+        "| zero => simp".to_string(),
+        "| succ k ih =>".to_string(),
+        "  simp only [List.range_succ, List.sum_append, List.sum_cons, List.sum_nil, Nat.add_sub_cancel] at *".to_string(),
+        "  cases k with".to_string(),
+        "  | zero => simp".to_string(),
+        "  | succ m =>".to_string(),
+        "    simp only [Nat.add_sub_cancel, Nat.mul_add, Nat.add_mul, Nat.mul_one, Nat.one_mul] at *".to_string(),
+        "    omega".to_string(),
+    ]
+    .join("\n");
+    Some(Strategy {
+        name: "induction_cases_pred",
+        script,
+    })
+}
+
 /// Order the portfolio using persisted JANUS measurements.
 ///
 /// Hints from the generator remain first (they encode domain knowledge), then
@@ -316,6 +420,19 @@ try omega",
     for hint in hints {
         if let Some(pos) = ordered.iter().position(|s| s.name == hint.as_str()) {
             head.push(ordered.remove(pos));
+        }
+    }
+    // Shape-derived strategies come right after the hints: they are built
+    // from this statement's structure, so they must not be starved by the
+    // attempt budget behind generic tactics with good global statistics.
+    let v = first_binder(statement);
+    let structural = [
+        target_body.and_then(|b| residue_strategy(b, &v)),
+        induction_pred_strategy(statement, &v),
+    ];
+    for st in structural.into_iter().flatten() {
+        if !head.iter().any(|h: &Strategy| h.name == st.name) {
+            head.push(st);
         }
     }
     let shape = goal_shape(statement);
@@ -610,6 +727,41 @@ omega"
             Some(&target_body),
         );
         assert_eq!(ordered[0].name, "lemma_injection");
+    }
+
+    #[test]
+    fn residue_strategy_is_derived_from_the_formula_shape() {
+        use crate::formula::{add, dvd, eq, lit, pow, sub, var};
+        let body = dvd(lit(6), sub(pow(var(0), 3), var(0)));
+        let st = residue_strategy(&body, "n").expect("applies");
+        assert!(st.script.contains("Nat.pow_mod n 3 6"));
+        assert!(st
+            .script
+            .contains("r = 0 ∨ r = 1 ∨ r = 2 ∨ r = 3 ∨ r = 4 ∨ r = 5"));
+        assert!(st.script.contains("generalize hq : n % 6 = r at p0 hr"));
+        // Other shapes and large moduli are not handled.
+        assert!(residue_strategy(&eq(var(0), var(0)), "n").is_none());
+        assert!(residue_strategy(&dvd(lit(97), add(var(0), lit(1))), "n").is_none());
+        // Linear bodies get no power facts.
+        let lin = residue_strategy(&dvd(lit(2), add(var(0), var(0))), "n").unwrap();
+        assert!(!lin.script.contains("pow_mod"));
+    }
+
+    #[test]
+    fn predecessor_induction_only_for_truncated_subtraction() {
+        assert!(
+            induction_pred_strategy("∀ n : Nat, 2 * (List.range n).sum = n * (n - 1)", "n")
+                .is_some()
+        );
+        assert!(induction_pred_strategy("∀ n : Nat, n + 0 = n", "n").is_none());
+        let ordered = strategies_for_with_prior(
+            "∀ n : Nat, 2 * (List.range n).sum = n * (n - 1)",
+            &[],
+            &BTreeMap::new(),
+            &[],
+            None,
+        );
+        assert_eq!(ordered[0].name, "induction_cases_pred");
     }
 
     #[test]

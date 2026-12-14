@@ -262,7 +262,7 @@ pub fn run(verifier: &Verifier, out_dir: &Path) -> Result<Json, Box<dyn std::err
             5,
             &prior,
             &[],
-            None,
+            p.body.as_ref(),
         );
         let proof_verified = proof.verified;
         let attempts = proof.attempts.len();

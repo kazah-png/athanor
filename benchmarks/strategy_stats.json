@@ -7,35 +7,47 @@
     "successes": 0,
     "total_ms": 18693
   },
+  "induction_cases_pred": {
+    "attempts": 3,
+    "failure_kinds": {},
+    "successes": 3,
+    "total_ms": 6724
+  },
   "induction_simp_all_omega": {
-    "attempts": 41,
+    "attempts": 45,
     "failure_kinds": {
-      "kernel_rejected": 41
+      "kernel_rejected": 45
     },
     "successes": 0,
-    "total_ms": 85356
+    "total_ms": 99357
   },
   "induction_simp_omega": {
-    "attempts": 104,
+    "attempts": 121,
     "failure_kinds": {
-      "kernel_rejected": 48
+      "kernel_rejected": 58
     },
-    "successes": 56,
-    "total_ms": 212126
+    "successes": 63,
+    "total_ms": 251982
   },
   "lemma_injection": {
-    "attempts": 28,
+    "attempts": 31,
     "failure_kinds": {},
-    "successes": 28,
-    "total_ms": 61946
+    "successes": 31,
+    "total_ms": 71751
   },
   "omega": {
-    "attempts": 88,
+    "attempts": 101,
     "failure_kinds": {
-      "kernel_rejected": 48
+      "kernel_rejected": 53
     },
-    "successes": 40,
-    "total_ms": 180838
+    "successes": 48,
+    "total_ms": 213690
+  },
+  "residue_cases_omega": {
+    "attempts": 2,
+    "failure_kinds": {},
+    "successes": 2,
+    "total_ms": 5554
   },
   "rfl": {
     "attempts": 5,
@@ -46,20 +58,20 @@
     "total_ms": 11220
   },
   "ring_norm_omega": {
-    "attempts": 38,
+    "attempts": 40,
     "failure_kinds": {
-      "kernel_rejected": 38
+      "kernel_rejected": 40
     },
     "successes": 0,
-    "total_ms": 75203
+    "total_ms": 80545
   },
   "ring_norm_omega_all": {
-    "attempts": 27,
+    "attempts": 35,
     "failure_kinds": {
-      "kernel_rejected": 19
+      "kernel_rejected": 24
     },
-    "successes": 8,
-    "total_ms": 55699
+    "successes": 11,
+    "total_ms": 73950
   },
   "simp": {
     "attempts": 11,
@@ -70,71 +82,83 @@
     "total_ms": 22394
   },
   "simp_omega": {
-    "attempts": 70,
+    "attempts": 79,
     "failure_kinds": {
-      "kernel_rejected": 45
+      "kernel_rejected": 51
     },
-    "successes": 25,
-    "total_ms": 145999
+    "successes": 28,
+    "total_ms": 165689
   },
   "universal_linear/omega": {
-    "attempts": 8,
+    "attempts": 13,
     "failure_kinds": {},
-    "successes": 8,
-    "total_ms": 14716
+    "successes": 13,
+    "total_ms": 26526
+  },
+  "universal_nonlinear/induction_cases_pred": {
+    "attempts": 3,
+    "failure_kinds": {},
+    "successes": 3,
+    "total_ms": 6724
   },
   "universal_nonlinear/induction_simp_all_omega": {
-    "attempts": 13,
+    "attempts": 17,
     "failure_kinds": {
-      "kernel_rejected": 13
+      "kernel_rejected": 17
     },
     "successes": 0,
-    "total_ms": 25466
+    "total_ms": 39467
   },
   "universal_nonlinear/induction_simp_omega": {
-    "attempts": 36,
+    "attempts": 53,
     "failure_kinds": {
-      "kernel_rejected": 16
+      "kernel_rejected": 26
     },
-    "successes": 20,
-    "total_ms": 72880
+    "successes": 27,
+    "total_ms": 112736
   },
   "universal_nonlinear/lemma_injection": {
-    "attempts": 18,
+    "attempts": 21,
     "failure_kinds": {},
-    "successes": 18,
-    "total_ms": 42546
+    "successes": 21,
+    "total_ms": 52351
   },
   "universal_nonlinear/omega": {
-    "attempts": 23,
+    "attempts": 31,
     "failure_kinds": {
-      "kernel_rejected": 16
+      "kernel_rejected": 21
     },
-    "successes": 7,
-    "total_ms": 47975
+    "successes": 10,
+    "total_ms": 69017
+  },
+  "universal_nonlinear/residue_cases_omega": {
+    "attempts": 2,
+    "failure_kinds": {},
+    "successes": 2,
+    "total_ms": 5554
   },
   "universal_nonlinear/ring_norm_omega": {
-    "attempts": 15,
+    "attempts": 17,
     "failure_kinds": {
-      "kernel_rejected": 15
+      "kernel_rejected": 17
     },
     "successes": 0,
-    "total_ms": 30179
+    "total_ms": 35521
   },
   "universal_nonlinear/ring_norm_omega_all": {
-    "attempts": 23,
+    "attempts": 31,
     "failure_kinds": {
-      "kernel_rejected": 16
+      "kernel_rejected": 21
     },
-    "successes": 7,
-    "total_ms": 46989
+    "successes": 10,
+    "total_ms": 65240
   },
   "universal_nonlinear/simp_omega": {
-    "attempts": 23,
+    "attempts": 32,
     "failure_kinds": {
-      "kernel_rejected": 16
+      "kernel_rejected": 22
     },
-    "successes": 7,
-    "total_ms": 48039
+    "successes": 10,
+    "total_ms": 67729
   }
 }

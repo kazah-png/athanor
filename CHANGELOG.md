@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+### Shape-derived proof strategies (number theory)
+- `residue_cases_omega`, built from the formula AST for `∀ n, m ∣ e(n)` with
+  a literal modulus 2–12: `Nat.dvd_of_mod_eq_zero`, `Nat.pow_mod` and
+  `n ≤ n ^ k` for every power, split on `n % m`, `omega` per case.
+- `induction_cases_pred`, for universal statements with `- 1`: induction plus
+  a predecessor split so the step goal is subtraction-free.
+- Both are placed right after generator hints so the attempt budget cannot
+  starve them.
+- Result: `6 ∣ n³ − n` and `2·Σ range n = n(n−1)`, inconclusive since the
+  first runs, are now kernel-verified (axioms `propext`, `Quot.sound`).
+  Demo: 21 verified / 3 refuted / 0 inconclusive. Benchmark: 9 verified /
+  2 refuted / 0 inconclusive.
+
+### Fixes
+- The benchmark passed no formula body to proof search, so structure-derived
+  strategies could never fire there; it now passes the problem's body.
+- Bounded retry when spawning the trusted CLI to read the axiom policy
+  (intermittent spawn failure seen once in parallel integration tests).
+- Tests: 51 unit + 10 integration.
+
 ### Discovered intermediate lemmas (graph theory)
 - New generic strategy: induction on the number of vertices, unfolding the
   recursive invariant definitions and closing each indicator case by `omega`.

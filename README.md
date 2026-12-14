@@ -23,7 +23,7 @@ compared against the Lean table pair-by-pair in an integration test.
 
 ## What actually runs (verified in this workspace)
 
-Real output of `athanor demo` (Lean 4.36.0, 2026-12-09):
+Real output of `athanor demo` (Lean 4.36.0, 2026-12-14), number-theory part:
 
 | Candidate | Outcome | Evidence |
 |---|---|---|
@@ -37,16 +37,21 @@ Real output of `athanor demo` (Lean 4.36.0, 2026-12-09):
 | n % 2 = 0 ∨ n % 2 = 1 | `formally_verified` | `omega`, kernel-accepted |
 | (a+b)² = a²+2ab+b² | `formally_verified` | AC normalisation + `omega`, kernel-accepted |
 | (x+y)² = y²+2yx+x² | `formally_verified` | two-variable lemma matching, one attempt |
-| 2·Σ range n = n(n−1) | `inconclusive` | no proof in 6 attempts; no counterexample in the data window |
+| 2·Σ range n = n(n−1) | `formally_verified` | `induction_cases_pred`: induction + predecessor split removes truncated subtraction, then `omega` |
 | n² + n + 41 is prime for all n | `refuted` | witness n = 40; kernel-checked `evalB … = some false` certificate |
-| 6 ∣ n³ − n | `inconclusive` | no proof in 6 bounded attempts; no counterexample in 0..=200 |
+| 6 ∣ n³ − n | `formally_verified` | `residue_cases_omega`: `Nat.pow_mod`, split on n mod 6, `omega`; axioms `propext`, `Quot.sound` |
 
-Benchmark suite (`athanor bench`): **8/8 formalised, 5 kernel-verified,
-2 kernel-refuted, 1 inconclusive**, no regression versus the previous run.
+The graph-theory part adds 11 candidates: 9 verified, 2 refuted (see
+`docs/ENGINEERING_REPORT.md`, sections X–Y). Whole demo: **21 verified,
+3 refuted, 0 inconclusive**; foundation audit 11/11; integrity OK.
 
-The inconclusive candidate `6 ∣ n³ − n` is accompanied by a kernel-checked
-*finite* lemma (`div_six_below_200`, axiom `propext`) linked with a `supports`
-edge; the universal statement is still not claimed.
+Benchmark suite (`athanor bench`): **11/11 formalised, 9 kernel-verified,
+2 kernel-refuted, 0 inconclusive**.
+
+`6 ∣ n³ − n` was inconclusive for a long time; it kept a kernel-checked
+*finite* lemma (`div_six_below_200`) as `supports` evidence. The universal
+statement was only marked verified once a generic residue strategy produced a
+proof the kernel accepted.
 
 These are not scripted displays: the generated Lean files are in
 `artifacts/verification/` and every verdict is the result of compiling them.
@@ -151,6 +156,7 @@ docs/                       architecture, epistemics, roadmap, engineering repor
 | Graph theory: degrees, handshake lemma, even degree sum | IMPLEMENTED, COMPILED, FORMALLY VERIFIED |
 | Graph research loop: invariant conjectures, exhaustive+random falsification, fact-based proofs, minimisation | IMPLEMENTED, TESTED |
 | Discovered-lemma reuse: verified conjectures inlined and re-verified, induction strategy, second proof round | IMPLEMENTED, TESTED |
+| Shape-derived strategies: residue classes for `m ∣ e(n)`, predecessor induction for truncated subtraction | IMPLEMENTED, TESTED |
 | Foundation audit: registry statements/axioms re-checked by the kernel | IMPLEMENTED, TESTED (tampering detected) |
 | Knowledge graph: persistence, revisions, queries, integrity | IMPLEMENTED, TESTED |
 | Transition-table parity Lean ↔ Rust | IMPLEMENTED, TESTED |
