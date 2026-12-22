@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Reporting partial snapshots faithfully
+- Render each recorded epistemic status separately, including unfinished
+  runs, and count missing/empty domains under unknown. Legends grow rather
+  than silently dropping statuses; empty panels no longer fail to render.
+- Report trusted-file node counts instead of inferring an audit pass from
+  that count, and require a recorded verified certificate before illustrating
+  a refutation. Stable dependency-edge serialization and XML title escaping.
+- Five standalone reporting regressions, with synthetic snapshots and
+  different process hash seeds, pass on Python 3.12. The previous renderer
+  fails all five. CI runs these separately; the trusted core, research
+  pipeline, proofs and historical demo artifacts are unchanged.
+
 ### Integer-sequence discovery and a shared research loop
 - `research.rs`: `Candidate` trait and shared `Fact`/`fact_script`/portfolio.
   The graph-specific loop in `pipeline.rs` was replaced by a single generic

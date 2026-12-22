@@ -29,6 +29,15 @@ Every figure below is computed from the knowledge graph persisted by a real
 is typed in by hand. Regenerate them after your own run with
 `python scripts/render_figures.py`.
 
+The committed figures are historical outputs of the complete demo described
+below. When rendering a partial snapshot, the renderer counts every recorded
+status separately (including proposed or open results), groups missing
+domains as unknown, and produces explicit empty panels if there are no
+verified graph results or recorded certified counterexamples. A count of
+trusted-file nodes is not an audit verdict. The renderer does not invoke
+the research loop or recheck proofs; run
+`python3 scripts/test_render_figures.py -v` for its snapshot-only regressions.
+
 **The pipeline.** Five stages, real counts. Only the last one can establish
 truth.
 

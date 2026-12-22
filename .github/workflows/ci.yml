@@ -5,6 +5,13 @@ on:
   pull_request:
 
 jobs:
+  figures:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: SVG reporting regressions
+        run: python3 scripts/test_render_figures.py -v
+
   verify:
     runs-on: ubuntu-latest
     steps:
