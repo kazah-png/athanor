@@ -246,15 +246,21 @@ def figure_outcomes(graph: dict) -> str:
 # 3. Graph-theory dependency DAG
 # --------------------------------------------------------------------------
 def figure_dag(graph: dict) -> str:
-    nodes = {n["id"]: n for n in graph["nodes"]}
+    title = "Graph-theory dependency DAG"
+    nodes = {}
+    for node in graph["nodes"]:
+        if node["id"] in nodes:
+            return empty_figure(title, "Duplicate recorded node IDs",
+                                "Cannot identify dependency endpoints unambiguously.")
+        nodes[node["id"]] = node
     deps = collections.defaultdict(set)
     for e in graph["edges"]:
-        if e["relation"] == "depends_on" and e["from"] in nodes and e["to"] in nodes:
+        if e["relation"] == "depends_on":
             deps[e["from"]].add(e["to"])
     roots = [n["id"] for n in conjectures(graph)
              if n.get("domain") == "graph_theory" and n["status"] == "formally_verified"]
     if not roots:
-        return empty_figure("Graph-theory dependency DAG", "No verified graph-theory results",
+        return empty_figure(title, "No verified graph-theory results",
                             "The graph contains no formally_verified graph-theory conjectures.")
     keep: set[str] = set()
     stack = list(roots)
@@ -262,25 +268,34 @@ def figure_dag(graph: dict) -> str:
         x = stack.pop()
         if x in keep:
             continue
+        if x not in nodes:
+            return empty_figure(title, "Missing recorded dependency endpoint",
+                                "A displayed result refers to a node absent from this snapshot.")
         keep.add(x)
         stack.extend(deps.get(x, ()))
-    # Layering: roots (nothing in the set depends on them) on top; every other
-    # node sits one layer below its lowest parent, so most edges join adjacent
-    # layers and no edge is drawn through an unrelated box.
+    # Iterative longest-path layering from nodes with no incoming edge.
+    # An incomplete topological traversal means the reachable graph is
+    # cyclic; report that fact instead of silently dropping edges or
+    # recursing until Python's stack limit. This is a layout check only.
     parents = collections.defaultdict(set)
     for x in sorted(keep):
         for y in sorted(deps.get(x, ())):
-            if y in keep:
-                parents[y].add(x)
-    depth: dict[str, int] = {}
-
-    def level(x: str) -> int:
-        if x not in depth:
-            depth[x] = 0 if not parents[x] else 1 + max(level(p) for p in parents[x])
-        return depth[x]
-
-    for x in keep:
-        level(x)
+            parents[y].add(x)
+    pending = {x: len(parents[x]) for x in keep}
+    ready = collections.deque(sorted(x for x in keep if not pending[x]))
+    depth = {x: 0 for x in keep}
+    visited = 0
+    while ready:
+        x = ready.popleft()
+        visited += 1
+        for y in sorted(deps.get(x, ())):
+            depth[y] = max(depth[y], depth[x] + 1)
+            pending[y] -= 1
+            if not pending[y]:
+                ready.append(y)
+    if visited != len(keep):
+        return empty_figure(title, "Recorded dependencies contain a cycle",
+                            "The reachable dependency graph cannot be layered as a DAG.")
     nlayers = max(depth.values()) + 1
     layers = collections.defaultdict(list)
     for x in sorted(keep):
@@ -295,15 +310,29 @@ def figure_dag(graph: dict) -> str:
                 s = s.replace(a, b)
             return s
         if x.startswith("ax:"):
-            return "Classical.choice"
+            return x[len("ax:"):]
         return n.get("metadata", {}).get("proof_name", x).replace("Athanor.Graph.", "")
+
+    def kind_color(n: dict) -> str:
+        if n["kind"] == "axiom":
+            return MUTED
+        if n.get("metadata", {}).get("trusted_file") is True:
+            return AMBER
+        if n.get("status") == "formally_verified":
+            return TEAL
+        if n.get("status") == "refuted":
+            return CORAL
+        return MUTED
 
     def how(x: str) -> str:
         n = nodes[x]
         if n["kind"] == "axiom":
             return "Lean axiom (recorded)"
-        if n.get("metadata", {}).get("trusted_file"):
+        if n.get("metadata", {}).get("trusted_file") is True:
             return "library, hand-written"
+        status = n.get("status")
+        if status != "formally_verified":
+            return "recorded: " + status.replace("_", " ") if status else "status not recorded"
         proof = nodes.get(f"proof:{x}", {}).get("metadata", {})
         strat = proof.get("strategy", "")
         rnd = proof.get("round")
@@ -312,8 +341,11 @@ def figure_dag(graph: dict) -> str:
         elif "fact" in strat:
             kind = "from facts"
         else:
-            kind = strat or "proof"
-        return f"discovered · {kind}" + (f" · round {rnd}" if rnd == 2 else "")
+            kind = strat
+        detail = f" · {kind}" if kind else ""
+        if rnd == 2:
+            detail += " · round 2"
+        return "recorded verified" + detail
 
     # Barycentre sweeps (down, then up) to reduce crossings.
     order = {x: float(i) for lvl in layers for i, x in enumerate(layers[lvl])}
@@ -347,9 +379,9 @@ def figure_dag(graph: dict) -> str:
             pos[x] = (x0 + i * (bw + hgap), y)
 
     body = [
-        t(40, 52, "Graph theory: what each kernel-verified result depends on", 26, TEXT, 700),
-        t(40, 80, "DependsOn edges from the knowledge graph. Teal: proved by ATHANOR. "
-                  "Amber: hand-written library. Arrows point to what is used.", 15, MUTED),
+        t(40, 52, "Graph theory: recorded dependencies of verified results", 26, TEXT, 700),
+        t(40, 80, "Teal: recorded verified. Amber: trusted-file library. Coral: refuted. "
+                  "Gray: other or unknown. Arrows point to recorded dependencies.", 15, MUTED),
     ]
     for x in sorted(keep):
         for y in sorted(deps.get(x, ())):
@@ -364,7 +396,7 @@ def figure_dag(graph: dict) -> str:
     for x in sorted(keep):
         px, py = pos[x]
         n = nodes[x]
-        color = TEAL if n["kind"] == "conjecture" else (MUTED if n["kind"] == "axiom" else AMBER)
+        color = kind_color(n)
         body.append(
             f'<rect x="{px:.1f}" y="{py:.1f}" width="{bw}" height="{bh}" rx="10" '
             f'fill="{PANEL}" stroke="{color}" stroke-width="2"/>'

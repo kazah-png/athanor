@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### Dependency diagrams reflect recorded status
+- Label and colour nodes by recorded status and trusted-file provenance;
+  open or unknown conjectures and unmarked library nodes no longer appear
+  as kernel-verified or hand-written by inference. Axioms retain their
+  actual recorded identifier.
+- Detect duplicate IDs, missing reachable endpoints and cyclic dependency
+  records, rendering explicit diagnostic panels rather than silently
+  dropping edges or failing recursive layout. Stable iterative longest-path
+  layering handles deep chains and shared dependencies.
+- Five new synthetic reporting regressions (ten total) pass on Python
+  3.12; three of the new checks fail against the previous renderer.
+  Only the reporting script and its tests/documentation changed;
+  no research run, proof verification or historical figure regeneration.
+
+
 ### Reporting partial snapshots faithfully
 - Render each recorded epistemic status separately, including unfinished
   runs, and count missing/empty domains under unknown. Legends grow rather

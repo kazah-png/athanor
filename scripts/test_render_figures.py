@@ -141,6 +141,102 @@ class FigureTests(unittest.TestCase):
             self.assertIn("library, hand-written",
                           labels(results[0]["graph-theory-dag.svg"]))
 
+    def test_dag_status_and_axiom_labels_follow_recorded_nodes(self):
+        nodes = [
+            conjecture("conj:graph-root", "formally_verified", "graph_theory"),
+            conjecture("open-node", "open", "graph_theory"),
+            conjecture("refuted-node", "refuted", "graph_theory"),
+            {"id": "thm:external", "kind": "theorem", "status": "formally_verified"},
+            {"id": "thm:unknown", "kind": "theorem"},
+            {"id": "thm:library", "kind": "theorem", "metadata": {"trusted_file": True}},
+            {"id": "ax:propext", "kind": "axiom"},
+        ]
+        edges = [{"from": nodes[0]["id"], "to": n["id"], "relation": "depends_on"}
+                 for n in nodes[1:]]
+        svg = ET.fromstring(figure_dag({"nodes": nodes, "edges": edges}))
+        # The box and its two labels are emitted consecutively.
+        boxes = {}
+        children = list(svg)
+        for i, element in enumerate(children[:-2]):
+            if element.tag == NS + "rect" and element.get("stroke-width") == "2":
+                boxes[children[i+1].text] = (element.get("stroke"), children[i+2].text)
+        self.assertEqual(boxes["root"], ("#4CC9C0", "recorded verified"))
+        self.assertEqual(boxes["open-node"], ("#93A1B0", "recorded: open"))
+        self.assertEqual(boxes["refuted-node"], ("#F0605A", "recorded: refuted"))
+        self.assertEqual(boxes["thm:external"], ("#4CC9C0", "recorded verified"))
+        self.assertEqual(boxes["thm:unknown"], ("#93A1B0", "status not recorded"))
+        self.assertEqual(boxes["thm:library"], ("#E8A33D", "library, hand-written"))
+        self.assertEqual(boxes["propext"], ("#93A1B0", "Lean axiom (recorded)"))
+        self.assertNotIn("Classical.choice", labels(ET.tostring(svg)))
+        self.assertFalse(any("discovered" in text for _, text in boxes.values()))
+
+    def test_dag_refuses_ambiguous_or_dangling_endpoints(self):
+        root = conjecture("conj:graph-root", "formally_verified", "graph_theory")
+        dependency = {"id": "dep", "kind": "theorem"}
+        edge = {"from": root["id"], "to": dependency["id"], "relation": "depends_on"}
+        duplicate = {"id": "dep", "kind": "axiom"}
+        result = labels(figure_dag({"nodes": [root, dependency, duplicate], "edges": [edge]}))
+        self.assertIn("Duplicate recorded node IDs", result)
+        result = labels(figure_dag({"nodes": [root], "edges": [edge]}))
+        self.assertIn("Missing recorded dependency endpoint", result)
+        self.assertNotIn("root", result)
+        # An unrelated edge outside the displayed dependency subgraph
+        # does not create an inferred dependency for this result.
+        unrelated = {"from": "other", "to": "absent", "relation": "depends_on"}
+        good = labels(figure_dag({"nodes": [root, dependency], "edges": [edge, unrelated]}))
+        self.assertIn("root", good)
+        self.assertIn("dep", good)
+
+    def test_reachable_cycles_render_a_diagnostic_instead_of_recursing(self):
+        root = conjecture("conj:graph-root", "formally_verified", "graph_theory")
+        dep = {"id": "dep", "kind": "theorem"}
+        for pairs in (((root["id"], root["id"]),),
+                      ((root["id"], dep["id"]), (dep["id"], root["id"]))):
+            graph = {"nodes": [root, dep], "edges": [
+                {"from": a, "to": b, "relation": "depends_on"} for a, b in pairs]}
+            result = labels(figure_dag(graph))
+            self.assertIn("Recorded dependencies contain a cycle", result)
+            self.assertNotIn("root", result)
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = pathlib.Path(tmp)
+            data = directory / "graph.json"
+            data.write_text(json.dumps(graph), encoding="utf-8")
+            out = directory / "figures"
+            subprocess.run([sys.executable, str(HERE / "render_figures.py"),
+                            "--graph", str(data), "--out", str(out)],
+                           check=True, capture_output=True)
+            self.assertEqual(len(list(out.glob("*.svg"))), 4)
+            self.assertIn("Recorded dependencies contain a cycle",
+                          labels((out / "graph-theory-dag.svg").read_bytes()))
+            for svg in out.glob("*.svg"):
+                ET.parse(svg)
+
+    def test_long_chain_uses_iterative_layering(self):
+        root = conjecture("conj:graph-root", "formally_verified", "graph_theory")
+        ids = [root["id"]] + [f"thm:{i:04d}" for i in range(1500)]
+        nodes = [root] + [{"id": name, "kind": "theorem"} for name in ids[1:]]
+        edges = [{"from": a, "to": b, "relation": "depends_on"}
+                 for a, b in zip(ids, ids[1:])]
+        svg = ET.fromstring(figure_dag({"nodes": nodes, "edges": edges}))
+        text_positions = {node.text: float(node.get("y")) for node in svg.iter(NS + "text")}
+        positions = [text_positions["root"]] + [text_positions[name] for name in ids[1:]]
+        self.assertEqual(len(positions), 1501)
+        self.assertTrue(all(b > a for a, b in zip(positions, positions[1:])))
+        self.assertEqual(len(list(svg.iter(NS + "line"))), 1500)
+
+    def test_dag_uses_longest_parent_path_and_deduplicates_edges(self):
+        root = conjecture("conj:graph-root", "formally_verified", "graph_theory")
+        nodes = [root] + [{"id": name, "kind": "theorem"} for name in ("left", "right", "leaf")]
+        pairs = [(root["id"], "left"), (root["id"], "right"), ("left", "right"),
+                 ("left", "leaf"), ("right", "leaf"), ("right", "leaf")]
+        edges = [{"from": a, "to": b, "relation": "depends_on"} for a, b in pairs]
+        svg = ET.fromstring(figure_dag({"nodes": nodes, "edges": edges}))
+        positions = {node.text: float(node.get("y")) for node in svg.iter(NS + "text")}
+        self.assertEqual(positions["left"]-positions["root"], 128)
+        self.assertEqual(positions["right"]-positions["root"], 256)
+        self.assertEqual(positions["leaf"]-positions["root"], 384)
+        self.assertEqual(len(list(svg.iter(NS + "line"))), 5)
+
     def test_svg_title_attribute_and_text_are_escaped(self):
         title = 'A "quote" & <tag>'
         root = ET.fromstring(svg_doc(100, 100, title, []))

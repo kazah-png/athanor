@@ -34,7 +34,13 @@ below. When rendering a partial snapshot, the renderer counts every recorded
 status separately (including proposed or open results), groups missing
 domains as unknown, and produces explicit empty panels if there are no
 verified graph results or recorded certified counterexamples. A count of
-trusted-file nodes is not an audit verdict. The renderer does not invoke
+trusted-file nodes is not an audit verdict. Regenerated dependency diagrams
+distinguish recorded verified (teal), trusted-file library (amber), refuted
+(coral), and other or unrecorded statuses (gray). Axiom labels retain their
+recorded identifier. Duplicate IDs, missing reachable endpoints and cycles
+produce diagnostic panels instead of silently drawing an incomplete DAG;
+long dependency chains are layered iteratively. This is a layout and
+record-display check, not a proof or integrity audit. The renderer does not invoke
 the research loop or recheck proofs; run
 `python3 scripts/test_render_figures.py -v` for its snapshot-only regressions.
 
