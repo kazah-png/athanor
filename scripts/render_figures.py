@@ -409,39 +409,73 @@ def figure_dag(graph: dict) -> str:
 # --------------------------------------------------------------------------
 # 4. A refuting witness, drawn
 # --------------------------------------------------------------------------
+def _witness_geometry(record: dict) -> tuple[int, list[tuple[int, int]]]:
+    """Parse recorded display geometry, not a certificate or proof check."""
+    value = record["vertices"]
+    if isinstance(value, str) and value.isascii() and value.isdecimal():
+        nverts = int(value)
+    elif type(value) is int and value >= 0:
+        nverts = value
+    else:
+        raise ValueError("invalid recorded vertex count")
+    edges = json.loads(record["edges"].replace("(", "[").replace(")", "]"))
+    if not isinstance(edges, list):
+        raise ValueError("recorded edges are not a list")
+    result = []
+    for pair in edges:
+        if (not isinstance(pair, list) or len(pair) != 2 or
+                any(type(v) is not int or not 0 <= v < nverts for v in pair)):
+            raise ValueError("invalid recorded edge endpoint")
+        result.append(tuple(pair))
+    return nverts, result
+
+
 def figure_counterexample(graph: dict) -> str:
-    nodes = {n["id"]: n for n in graph["nodes"]}
-    ces = []
+    title = "Refuting counterexample"
+    nodes = {}
+    for node in graph["nodes"]:
+        if node["id"] in nodes:
+            return empty_figure(title, "Duplicate recorded node IDs",
+                                "Cannot identify a unique witness, target and certificate.")
+        nodes[node["id"]] = node
+    ces = {}
+    malformed = False
     for node in graph["nodes"]:
         if node["kind"] != "counterexample" or domain(node) != "graph_theory":
             continue
         if not node["id"].startswith("ce:"):
             continue
         target_id = node["id"][len("ce:"):]
+        target_node = nodes.get(target_id, {})
         cert = nodes.get(f"thm:{target_id}-refutation", {})
         meta = node.get("metadata", {})
         witness = meta.get("witness")
         record = witness.get("witness", witness) if isinstance(witness, dict) else None
-        if (nodes.get(target_id, {}).get("status") == "refuted"
+        if (target_node.get("kind") == "conjecture"
+                and domain(target_node) == "graph_theory"
+                and target_node.get("status") == "refuted"
                 and cert.get("kind") == "theorem"
                 and cert.get("status") == "formally_verified"
                 and meta.get("lean_verified") is True
                 and isinstance(record, dict)
                 and isinstance(record.get("edges"), str)
                 and "vertices" in record):
-            ces.append(node["id"])
+            try:
+                nverts, edges = _witness_geometry(record)
+            except (ValueError, RecursionError):
+                malformed = True
+                continue
+            ces[node["id"]] = (record, nverts, edges)
     if not ces:
-        return empty_figure("Refuting counterexample", "No recorded certified graph counterexample",
+        if malformed:
+            return empty_figure(title, "Invalid recorded graph witness",
+                                "The snapshot contains malformed vertex or edge display data.")
+        return empty_figure(title, "No recorded certified graph counterexample",
                             "No refuted graph conjecture with a recorded witness and certificate was found.")
-    ce = nodes[min(ces)]
-    target = ce["id"][len("ce:"):]
+    witness_id = min(ces)
+    target = witness_id[len("ce:"):]
     conj = nodes[target]
-    # The counterexample node stores either the bare witness or the full ERIS
-    # search record with the witness nested inside it.
-    w_full = ce["metadata"]["witness"]
-    w_meta = w_full.get("witness", w_full)
-    edges = json.loads(w_meta["edges"].replace("(", "[").replace(")", "]"))
-    nverts = int(w_meta["vertices"])
+    w_meta, nverts, edges = ces[witness_id]
     cert = nodes.get(f"thm:{target}-refutation", {})
     axioms = cert.get("metadata", {}).get("axioms", [])
     search = conj.get("metadata", {}).get("search", {})
@@ -453,37 +487,49 @@ def figure_counterexample(graph: dict) -> str:
 
     w, h = 1200, 540
     body = [
-        t(40, 52, "A conjecture learned from small graphs, refuted by a larger one", 26, TEXT, 700),
+        t(40, 52, "Recorded graph counterexample and certificate", 26, TEXT, 700),
         t(40, 80, "Witness and certificate as stored in the knowledge graph.", 15, MUTED),
     ]
     # Drawing panel.
     body.append(f'<rect x="40" y="110" width="430" height="390" rx="12" fill="{PANEL}" stroke="{LINE}"/>')
-    cx0 = 255
-    cy = 340
-    spacing = 160
-    xs = [cx0 + (i - (nverts - 1) / 2) * spacing for i in range(nverts)]
-    loop_count = collections.Counter()
-    for a, b in edges:
-        if a == b:
-            k = loop_count[a]
-            loop_count[a] += 1
-            r = 34 + 22 * k
-            x = xs[a]
-            body.append(
-                f'<path d="M {x - 10:.1f} {cy - 12} C {x - r - 30:.1f} {cy - 2 * r - 40:.1f}, '
-                f'{x + r + 30:.1f} {cy - 2 * r - 40:.1f}, {x + 10:.1f} {cy - 12}" '
-                f'fill="none" stroke="{CORAL}" stroke-width="3"/>'
-            )
-        else:
-            body.append(
-                f'<line x1="{xs[a]:.1f}" y1="{cy}" x2="{xs[b]:.1f}" y2="{cy}" '
-                f'stroke="{CORAL}" stroke-width="3"/>'
-            )
-    for i, x in enumerate(xs):
-        body.append(f'<circle cx="{x:.1f}" cy="{cy}" r="16" fill="{TEXT}"/>')
-        body.append(t(x, cy + 6, i, 15, BG, 700, "middle"))
     loops = sum(1 for a, b in edges if a == b)
-    caption = f"{nverts} vertex" + ("" if nverts == 1 else "es") + f" · {len(edges)} edges"
+    # This fixed-size drawing panel is only for small witnesses. Keep the
+    # recorded counts for larger ones rather than clipping nodes/loops or
+    # allocating vertex positions proportional to an arbitrary input count.
+    nonloop_counts = collections.Counter(tuple(sorted((a, b))) for a, b in edges if a != b)
+    draw_geometry = (nverts <= 3 and len(edges) <= 12 and
+                     max(collections.Counter(a for a, b in edges if a == b).values(), default=0) <= 3
+                     and all(count == 1 and b-a == 1 for (a, b), count in nonloop_counts.items()))
+    if not draw_geometry:
+        body.append(t(255, 280, "Witness drawing omitted", 22, TEXT, 700, "middle"))
+        body.append(t(255, 315, "Geometry exceeds the simple panel layout.", 15, MUTED, 400, "middle"))
+    else:
+        cx0 = 255
+        cy = 340
+        spacing = 160
+        xs = [cx0 + (i - (nverts - 1) / 2) * spacing for i in range(nverts)]
+        loop_count = collections.Counter()
+        for a, b in edges:
+            if a == b:
+                k = loop_count[a]
+                loop_count[a] += 1
+                r = 34 + 22 * k
+                x = xs[a]
+                body.append(
+                    f'<path d="M {x - 10:.1f} {cy - 12} C {x - r - 30:.1f} {cy - 2 * r - 40:.1f}, '
+                    f'{x + r + 30:.1f} {cy - 2 * r - 40:.1f}, {x + 10:.1f} {cy - 12}" '
+                    f'fill="none" stroke="{CORAL}" stroke-width="3"/>'
+                )
+            else:
+                body.append(
+                    f'<line x1="{xs[a]:.1f}" y1="{cy}" x2="{xs[b]:.1f}" y2="{cy}" '
+                    f'stroke="{CORAL}" stroke-width="3"/>'
+                )
+        for i, x in enumerate(xs):
+            body.append(f'<circle cx="{x:.1f}" cy="{cy}" r="16" fill="{TEXT}"/>')
+            body.append(t(x, cy + 6, i, 15, BG, 700, "middle"))
+    caption = f"{nverts} " + ("vertex" if nverts == 1 else "vertices")
+    caption += f" · {len(edges)} " + ("edge" if len(edges) == 1 else "edges")
     caption += " (all loops)" if loops == len(edges) and edges else f" ({loops} loops)"
     body.append(t(255, 470, caption, 15, MUTED, 400, "middle"))
 
@@ -500,7 +546,7 @@ def figure_counterexample(graph: dict) -> str:
                 cur = cand
         return out + [cur]
 
-    head = f"Conjecture (holds on all {training} training graphs)" if training else "Conjecture"
+    head = f"Conjecture ({training} training graphs recorded)" if training else "Conjecture"
     lines = [(head, MUTED, 14, FONT, 400)]
     lines += [(ln, TEXT, 17, FONT, 700) for ln in wrap(conj["statement"], 17, 640)]
     lines += [
@@ -508,9 +554,16 @@ def figure_counterexample(graph: dict) -> str:
         ("Lean statement (namespace and binder types elided)", MUTED, 14, FONT, 400),
         (lean, TEXT, 15, MONO, 400),
         ("", TEXT, 8, FONT, 400),
-        ("Witness found by ERIS", MUTED, 14, FONT, 400),
-        (f"g = {w_meta['edges']},  n = {nverts}", TEXT, 15, MONO, 400),
-        (f"violates  {search.get('failing_condition', '').replace('Athanor.Graph.', '')}", CORAL, 15, MONO, 700),
+        ("Recorded witness", MUTED, 14, FONT, 400),
+    ]
+    description = (f"g = {edges},  n = {nverts}" if draw_geometry
+                   else f"n = {nverts}, edge records = {len(edges)}")
+    lines += [(ln, TEXT, 15, MONO, 400) for ln in wrap(description, 15, 560)]
+    condition = search.get("failing_condition")
+    if condition:
+        lines.append((f"violates  {condition.replace('Athanor.Graph.', '')}",
+                      CORAL, 15, MONO, 700))
+    lines += [
         (" · ".join(f"{k} = {v}" for k, v in search.get("invariants", {}).items()), MUTED, 14, MONO, 400),
         ("", TEXT, 8, FONT, 400),
         ("Verdict", MUTED, 14, FONT, 400),
@@ -522,7 +575,7 @@ def figure_counterexample(graph: dict) -> str:
         if s:
             body.append(t(x, y, s, size, color, weight, family=fam))
         y += size + 12
-    return svg_doc(w, h, "Refuting counterexample", body)
+    return svg_doc(w, max(h, y + 20), title, body)
 
 
 def main() -> None:

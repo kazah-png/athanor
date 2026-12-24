@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### Counterexample panels preserve recorded geometry
+- Require unambiguous node IDs and a refuted graph conjecture together with
+  the recorded verified certificate before rendering a witness. Validate the
+  integer vertex count, exact edge pairs and endpoint ranges without
+  rechecking the proof. Malformed records now yield a diagnostic or allow
+  another valid recorded witness to be selected deterministically.
+- Keep counts and certificate labels while omitting drawings beyond the
+  simple panel limits, including repeated nonloop edges. Do not allocate a
+  position array for an arbitrary recorded vertex count or infer training
+  size from a witness. Correct the vertex/edge plural labels.
+- Five added snapshot-only reporting regressions (fifteen total) cover 17
+  malformed geometry variants, duplicate IDs, wrong target kinds/domains,
+  deterministic selection, large or ambiguous drawings and complete
+  four-figure CLI output. No proof, researcher, historical figure or workflow
+  changes; no research run required.
+
 ### Dependency diagrams reflect recorded status
 - Label and colour nodes by recorded status and trusted-file provenance;
   open or unknown conjectures and unmarked library nodes no longer appear

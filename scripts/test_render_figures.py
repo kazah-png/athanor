@@ -106,6 +106,83 @@ class FigureTests(unittest.TestCase):
         self.assertIn("A < B & C", result)
         self.assertNotIn(empty, result)
 
+    def counterexample_graph(self, key="a", vertices="2", edges="[(0, 1)]"):
+        target = conjecture("conj:graph-"+key, "refuted", "graph_theory")
+        witness = {"id": "ce:"+target["id"], "kind": "counterexample",
+                   "domain": "graph_theory", "metadata": {
+                       "lean_verified": True,
+                       "witness": {"vertices": vertices, "edges": edges},
+                   }}
+        cert = {"id": "thm:"+target["id"]+"-refutation",
+                "kind": "theorem", "status": "formally_verified",
+                "metadata": {"axioms": ["propext"]}}
+        return {"nodes": [target, witness, cert], "edges": []}
+
+    def test_malformed_witness_is_not_drawn(self):
+        for vertices, edges in (
+                ("2", "not a list"), ("2", "null"), ("2", "[1]"),
+                ("2", "[(0, 1, 0)]"), ("2", "[(0, -1)]"),
+                ("2", "[(0, 2)]"), ("2", "[(false, 0)]"),
+                ("2", "[(1.0, 0)]"), ("2", '[["0", 1]]'),
+                ("-1", "[]"), (True, "[]"), (2.5, "[]"),
+                ("2.0", "[]"), (None, "[]"), ("0", "[(0, 0)]"),
+                ("9"*5000, "[]"), ("2", "["*2000+"0"+"]"*2000)):
+            with self.subTest(vertices=str(vertices)[:20], edges=edges[:40]):
+                graph = self.counterexample_graph(vertices=vertices, edges=edges)
+                svg = figure_counterexample(graph)
+                self.assertIn("Invalid recorded graph witness", labels(svg))
+                self.assertNotIn("A < B & C", labels(svg))
+                self.assertEqual(len(list(ET.fromstring(svg).iter(NS+"circle"))), 0)
+
+    def test_unambiguous_target_and_certificate_are_required(self):
+        graph = self.counterexample_graph()
+        graph["nodes"] += [dict(graph["nodes"][2])]
+        self.assertIn("Duplicate recorded node IDs", labels(figure_counterexample(graph)))
+        graph["nodes"].pop()
+        graph["nodes"][0]["kind"] = "theorem"
+        self.assertIn("No recorded certified graph counterexample", labels(figure_counterexample(graph)))
+        graph["nodes"][0]["kind"] = "conjecture"
+        graph["nodes"][0]["domain"] = "arithmetic"
+        self.assertIn("No recorded certified graph counterexample", labels(figure_counterexample(graph)))
+
+    def test_valid_record_selected_when_earlier_witness_is_malformed(self):
+        graph = self.counterexample_graph("a", "1", "[(0, -1)]")
+        valid = self.counterexample_graph("b", "2", "[(0, 1)]")
+        valid["nodes"][0]["statement"] = "valid recorded statement"
+        graph["nodes"].extend(valid["nodes"])
+        svg = figure_counterexample(graph)
+        self.assertIn("valid recorded statement", labels(svg))
+        self.assertNotIn("Invalid recorded graph witness", labels(svg))
+        graph["nodes"].reverse()
+        self.assertEqual(figure_counterexample(graph), svg)
+
+    def test_large_valid_witness_reports_counts_without_out_of_panel_geometry(self):
+        for n, edges in ((4,"[(0, 3)]"), (1,"["+", ".join(["(0, 0)"]*100)+"]"),
+                         (1_000_000_000,"[]"), (2,"[(0, 1), (1, 0)]"), (3,"[(0, 2)]")):
+            graph = self.counterexample_graph(vertices=str(n), edges=edges)
+            svg = figure_counterexample(graph)
+            text = labels(svg)
+            self.assertIn("Witness drawing omitted", text)
+            self.assertTrue(any(label.startswith(f"{n} vert") for label in text))
+            self.assertIn("recorded refutation · axioms propext", text)
+            self.assertEqual(len(list(ET.fromstring(svg).iter(NS+"circle"))), 0)
+
+    def test_cli_preserves_other_panels_for_malformed_record(self):
+        graph = self.counterexample_graph(vertices="2", edges="[(0, -1)]")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            data = root/"graph.json"
+            data.write_text(json.dumps(graph), encoding="utf-8")
+            out = root/"figures"
+            subprocess.run([sys.executable, str(HERE/"render_figures.py"),
+                            "--graph", str(data), "--out", str(out)],
+                           check=True, capture_output=True)
+            files = list(out.glob("*.svg"))
+            self.assertEqual(len(files), 4)
+            self.assertIn("Invalid recorded graph witness", labels((out/"counterexample.svg").read_bytes()))
+            for svg in files:
+                ET.parse(svg)
+
     def test_cli_writes_four_parseable_files_and_dag_bytes_are_stable(self):
         nodes = [
             conjecture("conj:graph-a", "formally_verified", "graph_theory"),
