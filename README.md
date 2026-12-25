@@ -37,9 +37,13 @@ verified graph results or recorded certified counterexamples. A count of
 trusted-file nodes is not an audit verdict. Regenerated dependency diagrams
 distinguish recorded verified (teal), trusted-file library (amber), refuted
 (coral), and other or unrecorded statuses (gray). Axiom labels retain their
-recorded identifier. Duplicate IDs, missing reachable endpoints and cycles
-produce diagnostic panels instead of silently drawing an incomplete DAG;
-long dependency chains are layered iteratively. The counterexample panel
+recorded identifier. The CLI rejects ambiguous input inventories (duplicate
+JSON keys or node IDs, malformed node/edge fields and invalid recorded check
+lists) before rendering. It also checks that all four generated SVGs are
+valid UTF-8 XML before replacing reports. Invalid input leaves existing
+figures unchanged. Missing reachable endpoints and cycles produce diagnostic
+panels instead of silently drawing an incomplete DAG; long dependency chains
+are layered iteratively. The counterexample panel
 also checks the recorded target/certificate identifiers and integer vertex
 and edge data before illustrating the witness. Malformed witness geometry
 produces a diagnostic without blocking the other figures. Large or visually

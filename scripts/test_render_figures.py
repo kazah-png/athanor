@@ -314,6 +314,89 @@ class FigureTests(unittest.TestCase):
         self.assertEqual(positions["leaf"]-positions["root"], 384)
         self.assertEqual(len(list(svg.iter(NS + "line"))), 5)
 
+    def test_cli_rejects_ambiguous_snapshot_before_replacing_reports(self):
+        node = conjecture("a", "proposed", "arithmetic")
+        valid = {"nodes": [node], "edges": []}
+        bad_graphs = [
+            None, [], {}, {"nodes": {}, "edges": []},
+            {"nodes": [], "edges": {}},
+            {"nodes": [False], "edges": []},
+            {"nodes": [dict(node, id=None)], "edges": []},
+            {"nodes": [dict(node, id="")], "edges": []},
+            {"nodes": [dict(node, kind=[])], "edges": []},
+            {"nodes": [dict(node, status=False)], "edges": []},
+            {"nodes": [dict(node, status="")], "edges": []},
+            {"nodes": [dict(node, domain={})], "edges": []},
+            {"nodes": [dict(node, metadata=None)], "edges": []},
+            {"nodes": [node, dict(node, status="refuted")], "edges": []},
+            {"nodes": [node], "edges": [None]},
+            {"nodes": [node], "edges": [{"from": "a", "to": 1, "relation": "depends_on"}]},
+            {"nodes": [node], "edges": [{"from": "a", "to": "b"}]},
+            {"nodes": [dict(node, metadata={"proof_search": {"attempts": "abc"}})], "edges": []},
+            {"nodes": [dict(node, metadata={"proof_search_round2": [None]})], "edges": []},
+            {"nodes": [dict(node, metadata={"formalization": None})], "edges": []},
+            {"nodes": [dict(node, metadata={"refutation_certificate": False})], "edges": []},
+            {"nodes": [dict(node, status="future\u0000")], "edges": []},
+            {"nodes": [dict(node, status="future\ud800")], "edges": []},
+            {"nodes": [dict(node, status="formally_verified", domain="graph_theory",
+                            metadata={"proof_name": []})], "edges": []},
+        ]
+        malformed = [json.dumps(g) for g in bad_graphs] + [
+            '{"nodes": [], "nodes": [], "edges": []}',
+            '{"nodes": [{"id":"a","kind":"conjecture","status":"proposed","status":"refuted"}],"edges":[]}',
+            '{"nodes": [{"id":"a","kind":"theorem","metadata":{"trusted_file":false,"trusted_file":true}}],"edges":[]}',
+            '{"nodes": [], "edges": [], "other": NaN}',
+            '{"nodes": [], "edges": [], "other": Infinity}',
+            '{"nodes": [], "edges": [], "other": 1e999}',
+            '{"nodes": [], "edges":',
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            data = root/"graph.json"
+            out = root/"figures"
+            args = [sys.executable, str(HERE/"render_figures.py"),
+                    "--graph", str(data), "--out", str(out)]
+            data.write_text(json.dumps(valid), encoding="utf-8")
+            subprocess.run(args, check=True, capture_output=True)
+            before = {p.name: p.read_bytes() for p in out.glob("*.svg")}
+            self.assertEqual(len(before), 4)
+            for raw in malformed:
+                with self.subTest(raw=raw[:160]):
+                    data.write_text(raw, encoding="utf-8")
+                    result = subprocess.run(args, capture_output=True)
+                    self.assertEqual(result.returncode, 2)
+                    self.assertIn(b"invalid snapshot", result.stderr)
+                    self.assertNotIn(b"Traceback", result.stderr)
+                    self.assertEqual({p.name: p.read_bytes() for p in out.glob("*.svg")}, before)
+            # Invalid input must not even create a new output directory.
+            new = root/"new"
+            args[-1] = str(new)
+            data.write_text(malformed[0], encoding="utf-8")
+            self.assertNotEqual(subprocess.run(args, capture_output=True).returncode, 0)
+            self.assertFalse(new.exists())
+
+    def test_cli_preserves_valid_partial_record_counts(self):
+        node = conjecture("a", "future<&", None)
+        node["metadata"] = {"formalization": {"result": "recorded"},
+                            "proof_search": {"attempts": [{"one": 1}, {"two": 2}]},
+                            "proof_search_round2": [{"three": 3}]}
+        graph = {"nodes": [node, {"id": "lib", "kind": "theorem"}],
+                 "edges": [{"from": "missing", "to": "outside", "relation": "depends_on"}]}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            data = root/"graph.json"
+            data.write_text(json.dumps(graph), encoding="utf-8")
+            out = root/"figures"
+            subprocess.run([sys.executable, str(HERE/"render_figures.py"),
+                            "--graph", str(data), "--out", str(out)],
+                           check=True, capture_output=True)
+            pipeline = labels((out/"pipeline.svg").read_bytes())
+            self.assertIn("4 kernel checks", pipeline)
+            self.assertIn("1 unrecognized: future<&", pipeline)
+            self.assertIn("unknown", labels((out/"outcomes.svg").read_bytes()))
+            for svg in out.glob("*.svg"):
+                ET.parse(svg)
+
     def test_svg_title_attribute_and_text_are_escaped(self):
         title = 'A "quote" & <tag>'
         root = ET.fromstring(svg_doc(100, 100, title, []))

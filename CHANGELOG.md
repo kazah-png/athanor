@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### Reject ambiguous reporting snapshots before replacing figures
+- Validate the node and edge inventory, including distinct IDs, typed
+  status/domain fields and recorded check/attempt shapes. Reject duplicate
+  JSON keys and nonfinite numbers rather than silently counting altered data.
+  Unknown string statuses, absent domains and panel-specific diagnostics
+  for cycles, missing endpoints and malformed witness geometry remain.
+- Generate, UTF-8 encode and XML-parse all four SVGs before creating the
+  output directory or replacing any report. Invalid input returns a CLI
+  diagnostic instead of a traceback or a partial/misleading set of figures.
+  This check does not provide transactional filesystem writes or recheck
+  the proofs.
+- Two new CLI regressions (17 reporting tests total) cover 31 malformed
+  snapshots, preserved prior outputs, and valid partial count records.
+  No researcher, proof, historical output or workflow changes.
+
 ### Counterexample panels preserve recorded geometry
 - Require unambiguous node IDs and a refuted graph conjecture together with
   the recorded verified certificate before rendering a witness. Validate the

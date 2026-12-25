@@ -16,7 +16,9 @@ from __future__ import annotations
 import argparse
 import collections
 import json
+import math
 import pathlib
+import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape, quoteattr
 
 # Palette shared with assets/social-preview.svg.
@@ -103,8 +105,82 @@ def t(x, y, s, size=16, fill=TEXT, weight=400, anchor="start", family=FONT):
     )
 
 
+def _unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON object key")
+        result[key] = value
+    return result
+
+
+def _nonfinite(_value):
+    raise ValueError("nonfinite JSON number")
+
+
+def _finite_float(value):
+    result = float(value)
+    if not math.isfinite(result):
+        _nonfinite(value)
+    return result
+
+
+def _nonempty_string(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def validate_snapshot(graph):
+    """Check the inventory used for counts, not its proofs or provenance."""
+    if (not isinstance(graph, dict)
+            or not isinstance(graph.get("nodes"), list)
+            or not isinstance(graph.get("edges"), list)):
+        raise ValueError("expected an object with node and edge arrays")
+    ids = set()
+    for i, node in enumerate(graph["nodes"]):
+        if (not isinstance(node, dict)
+                or not _nonempty_string(node.get("id"))
+                or not _nonempty_string(node.get("kind"))):
+            raise ValueError(f"node {i}: expected a nonempty string ID and kind")
+        if node["id"] in ids:
+            raise ValueError("duplicate recorded node ID")
+        ids.add(node["id"])
+        status = node.get("status")
+        if ((node["kind"] == "conjecture" or status is not None)
+                and not _nonempty_string(status)):
+            raise ValueError(f"node {i}: invalid recorded status")
+        if node.get("domain") is not None and not isinstance(node["domain"], str):
+            raise ValueError(f"node {i}: invalid domain")
+        metadata = node.get("metadata", {})
+        if not isinstance(metadata, dict):
+            raise ValueError(f"node {i}: metadata must be an object")
+        if node["kind"] != "conjecture":
+            continue
+        for key in ("formalization", "refutation_certificate"):
+            if key in metadata and not isinstance(metadata[key], dict):
+                raise ValueError(f"node {i}: invalid recorded check")
+        for key, value in metadata.items():
+            if not key.startswith("proof_search"):
+                continue
+            # Preserve the historical list and object forms, but a string
+            # or dictionary masquerading as an attempt list is not a count.
+            attempts = value.get("attempts", []) if isinstance(value, dict) else value
+            if (not isinstance(attempts, list)
+                    or any(not isinstance(attempt, dict) for attempt in attempts)):
+                raise ValueError(f"node {i}: invalid recorded attempt list")
+    for i, edge in enumerate(graph["edges"]):
+        if (not isinstance(edge, dict)
+                or not all(_nonempty_string(edge.get(key))
+                           for key in ("from", "to", "relation"))):
+            raise ValueError(f"edge {i}: expected string endpoints and relation")
+    # Reachability, cycles and witness geometry remain panel diagnostics.
+
+
 def load(path: pathlib.Path) -> dict:
-    return json.loads(path.read_text(encoding="utf-8"))
+    graph = json.loads(path.read_text(encoding="utf-8"),
+                       object_pairs_hook=_unique_object,
+                       parse_constant=_nonfinite, parse_float=_finite_float)
+    validate_snapshot(graph)
+    return graph
 
 
 def conjectures(graph: dict) -> list[dict]:
@@ -583,17 +659,26 @@ def main() -> None:
     ap.add_argument("--graph", default="artifacts/knowledge/graph.json")
     ap.add_argument("--out", default="assets/figures")
     args = ap.parse_args()
-    graph = load(pathlib.Path(args.graph))
+    try:
+        graph = load(pathlib.Path(args.graph))
+        figures = {
+            "pipeline.svg": figure_pipeline(graph),
+            "outcomes.svg": figure_outcomes(graph),
+            "graph-theory-dag.svg": figure_dag(graph),
+            "counterexample.svg": figure_counterexample(graph),
+        }
+        # Encode and check every panel before touching existing output.
+        # XML escaping alone does not reject illegal XML characters.
+        encoded = {name: svg.encode("utf-8") for name, svg in figures.items()}
+        for svg in encoded.values():
+            ET.fromstring(svg)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError,
+            RecursionError, ET.ParseError) as exc:
+        ap.error(f"invalid snapshot: {exc}")
     out = pathlib.Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    figures = {
-        "pipeline.svg": figure_pipeline(graph),
-        "outcomes.svg": figure_outcomes(graph),
-        "graph-theory-dag.svg": figure_dag(graph),
-        "counterexample.svg": figure_counterexample(graph),
-    }
-    for name, svg in figures.items():
-        (out / name).write_text(svg, encoding="utf-8")
+    for name, svg in encoded.items():
+        (out / name).write_bytes(svg)
         print(f"wrote {out / name}")
 
 
