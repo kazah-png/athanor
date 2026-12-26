@@ -43,7 +43,12 @@ lists) before rendering. It also checks that all four generated SVGs are
 valid UTF-8 XML before replacing reports. Invalid input leaves existing
 figures unchanged. Missing reachable endpoints and cycles produce diagnostic
 panels instead of silently drawing an incomplete DAG; long dependency chains
-are layered iteratively. The counterexample panel
+are layered iteratively. Compact status chips, legends, domain names and
+dependency labels are shortened in the middle when the approximate font
+width exceeds their panel. Their complete labels remain in SVG accessible
+names and tooltips, with counts retained at the ends. Narrow outcome
+segments omit overlapping numeric text; every segment retains its exact
+domain, status and count in its SVG title. The counterexample panel
 also checks the recorded target/certificate identifiers and integer vertex
 and edge data before illustrating the witness. Malformed witness geometry
 produces a diagnostic without blocking the other figures. Large or visually

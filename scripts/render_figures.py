@@ -18,6 +18,7 @@ import collections
 import json
 import math
 import pathlib
+import unicodedata
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape, quoteattr
 
@@ -74,8 +75,24 @@ def empty_figure(title, heading, detail):
 
 
 def text_width(s: str, size: float) -> float:
-    """Rough Arial advance width, good enough to size boxes."""
-    return sum(0.62 if c.isupper() else 0.53 for c in s) * size
+    """Conservative approximate advances for the compact SVG layouts."""
+    width = 0.0
+    for char in s:
+        if unicodedata.combining(char):
+            continue
+        if unicodedata.east_asian_width(char) in ("W", "F"):
+            width += 1.0
+        elif char in "MWmw@%&":
+            width += 1.0
+        elif not char.isascii():
+            width += 0.9
+        elif char.isupper():
+            width += 0.75
+        elif char.isdigit():
+            width += 0.62
+        else:
+            width += 0.58
+    return width * size
 
 
 def svg_doc(w: int, h: int, title: str, body: list[str]) -> str:
@@ -97,11 +114,40 @@ def svg_doc(w: int, h: int, title: str, body: list[str]) -> str:
     )
 
 
-def t(x, y, s, size=16, fill=TEXT, weight=400, anchor="start", family=FONT):
+def compact_text(s: str, size: float, width: float) -> str:
+    """Fit a compact label using the renderer's approximate font metrics.
+
+    Preserve both ends (often a count or differentiating ID suffix) rather
+    than dropping the whole tail. The caller retains the full text in the
+    SVG accessible label and tooltip.
+    """
+    if text_width(s, size) <= width:
+        return s
+
+    def candidate(n):
+        prefix, suffix = (n + 1) // 2, n // 2
+        return s[:prefix] + "…" + (s[-suffix:] if suffix else "")
+
+    left, right = 0, len(s) - 1
+    while left < right:
+        middle = (left + right + 1) // 2
+        if text_width(candidate(middle), size) <= width:
+            left = middle
+        else:
+            right = middle - 1
+    return candidate(left)
+
+
+def t(x, y, s, size=16, fill=TEXT, weight=400, anchor="start", family=FONT,
+      *, full_text=None):
+    value = str(s)
+    full = full_text is not None and full_text != value
+    accessible = f" aria-label={quoteattr(full_text)}" if full else ""
+    tooltip = f"<title>{escape(full_text)}</title>" if full else ""
     return (
         f'<text x="{x:.1f}" y="{y:.1f}" fill="{fill}" font-family="{family}" '
-        f'font-size="{size}" font-weight="{weight}" text-anchor="{anchor}">'
-        f"{escape(str(s))}</text>"
+        f'font-size="{size}" font-weight="{weight}" text-anchor="{anchor}"{accessible}>'
+        f"{escape(value)}{tooltip}</text>"
     )
 
 
@@ -248,7 +294,8 @@ def figure_pipeline(graph: dict) -> str:
     x += 90
     for status, label, color in status_styles(by_status):
         n = by_status.get(status, 0)
-        chip = f"{n} {label}"
+        full = f"{n} {label}"
+        chip = compact_text(full, 15, w - 40 - 130 - 34)
         cw = text_width(chip, 15) + 34
         if x + cw > w - 40:
             x, y = 130, y + 40
@@ -257,7 +304,7 @@ def figure_pipeline(graph: dict) -> str:
             f'fill="{PANEL}" stroke="{color}" stroke-width="1.5"/>'
         )
         body.append(f'<circle cx="{x + 15}" cy="{y - 5}" r="5" fill="{color}"/>')
-        body.append(t(x + 27, y, chip, 15, TEXT))
+        body.append(t(x + 27, y, chip, 15, TEXT, full_text=full))
         x += cw + 14
     body.append(
         t(40, y + 48, "Only the Lean kernel can mark a claim verified or refuted; "
@@ -289,15 +336,24 @@ def figure_outcomes(graph: dict) -> str:
     ]
     for i, d in enumerate(domains):
         y = top + i * row
-        body.append(t(left - 16, y + 25, d.replace("_", " "), 17, TEXT, 400, "end"))
+        full = d.replace("_", " ")
+        shown = compact_text(full, 17, left - 16 - 40)
+        body.append(t(left - 16, y + 25, shown, 17, TEXT, 400, "end", full_text=full))
         x = left
-        for status, _, color in styles:
+        for status, label, color in styles:
             n = counts[d].get(status, 0)
             if n == 0:
                 continue
             bw = n * unit
-            body.append(f'<rect x="{x:.1f}" y="{y + 4}" width="{bw - min(2, bw / 4):.1f}" height="30" rx="5" fill="{color}"/>')
-            body.append(t(x + bw / 2 - 1, y + 25, n, 15, BG, 700, "middle"))
+            visible_width = bw - min(2, bw / 4)
+            segment = f"{d} · {label}: {n}"
+            body.append(f'<rect x="{x:.6f}" y="{y + 4}" width="{visible_width:.6f}" '
+                        f'height="30" rx="5" fill="{color}" aria-label={quoteattr(segment)}>'
+                        f"<title>{escape(segment)}</title></rect>")
+            # Narrow segments would overlap their neighbours. Retain the
+            # exact count in the segment title even when it cannot fit.
+            if text_width(str(n), 15) + 8 <= visible_width:
+                body.append(t(x + visible_width / 2, y + 25, n, 15, BG, 700, "middle"))
             x += bw
         total = sum(counts[d].values())
         body.append(t(x + 10, y + 25, f"{total}", 15, MUTED))
@@ -308,12 +364,13 @@ def figure_outcomes(graph: dict) -> str:
     ly = base + 46
     for status, label, color in styles:
         n = sum(c.get(status, 0) for c in counts.values())
-        item = f"{label}: {n}"
+        full = f"{label}: {n}"
+        item = compact_text(full, 15, w - 40 - left - 64)
         item_width = text_width(item, 15) + 64
         if lx + item_width > w - 40:
             lx, ly = left, ly + 30
         body.append(f'<rect x="{lx}" y="{ly - 14}" width="16" height="16" rx="3" fill="{color}"/>')
-        body.append(t(lx + 24, ly, item, 15, TEXT))
+        body.append(t(lx + 24, ly, item, 15, TEXT, full_text=full))
         lx += item_width
     return svg_doc(w, ly + 44, "Conjecture outcomes by domain", body)
 
@@ -477,8 +534,11 @@ def figure_dag(graph: dict) -> str:
             f'<rect x="{px:.1f}" y="{py:.1f}" width="{bw}" height="{bh}" rx="10" '
             f'fill="{PANEL}" stroke="{color}" stroke-width="2"/>'
         )
-        body.append(t(px + bw / 2, py + 25, label(x), 15, TEXT, 700, "middle"))
-        body.append(t(px + bw / 2, py + 45, how(x), 12.5, color, 400, "middle"))
+        full_name, full_status = label(x), how(x)
+        body.append(t(px + bw / 2, py + 25, compact_text(full_name, 15, bw - 24),
+                      15, TEXT, 700, "middle", full_text=full_name))
+        body.append(t(px + bw / 2, py + 45, compact_text(full_status, 12.5, bw - 24),
+                      12.5, color, 400, "middle", full_text=full_status))
     return svg_doc(w, h, "Graph-theory dependency DAG", body)
 
 

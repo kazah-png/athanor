@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Keep compact reporting labels within their panels
+- Fit long status chips, domain names, legend items and dependency-node
+  labels with middle ellipsis, using conservative approximate advances
+  for wide glyphs. Preserve complete labels in escaped SVG titles and
+  accessible names rather than altering the recorded data.
+- Keep exact domain/status/count titles on outcome segments, but omit a
+  numeric overlay when its segment cannot accommodate the text. Narrow
+  bars keep their proportional width, totals and legend counts.
+- Three new snapshot-only regressions (20 total) reproduce overflowing
+  chips, overlapping narrow bar labels and long dependency labels,
+  including Unicode and XML escaping. The historical figures, research
+  code, proof results and CI definitions are unchanged.
+
 ### Reject ambiguous reporting snapshots before replacing figures
 - Validate the node and edge inventory, including distinct IDs, typed
   status/domain fields and recorded check/attempt shapes. Reject duplicate

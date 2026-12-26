@@ -67,6 +67,64 @@ class FigureTests(unittest.TestCase):
         self.assertGreater(int(ET.fromstring(pipeline).attrib["height"]), 400)
         self.assertGreater(int(ET.fromstring(outcomes).attrib["height"]), 318)
 
+    def test_long_compact_labels_keep_counts_and_full_accessible_text(self):
+        domain = "very-long-domain-" + "界" * 280 + "<&end"
+        status = "future-status-" + "W" * 300 + "<&tail"
+        graph = {"nodes": [conjecture("a", status, domain)], "edges": []}
+        pipeline = ET.fromstring(figure_pipeline(graph))
+        outcomes = ET.fromstring(figure_outcomes(graph))
+        width = int(pipeline.get("width"))
+        for rect in pipeline.iter(NS + "rect"):
+            if rect.get("rx") == "15":
+                self.assertLessEqual(float(rect.get("x")) + float(rect.get("width")), width - 40)
+        compact = [n for n in pipeline.iter(NS + "text")
+                   if n.get("aria-label") == f"1 unrecognized: {status}"]
+        self.assertEqual(len(compact), 1)
+        self.assertTrue(compact[0].text.startswith("1 unrecognized:"))
+        self.assertIn("…", compact[0].text)
+        self.assertEqual(compact[0].find(NS+"title").text, f"1 unrecognized: {status}")
+        exact = {n.get("aria-label"): n for n in outcomes.iter(NS+"text") if n.get("aria-label")}
+        self.assertIn(domain, exact)
+        self.assertIn(f"unrecognized: {status}: 1", exact)
+        self.assertTrue(exact[f"unrecognized: {status}: 1"].text.endswith(": 1"))
+        self.assertEqual(exact[domain].find(NS+"title").text, domain)
+
+    def test_narrow_outcome_segments_keep_exact_counts_without_overlap(self):
+        graph = {"nodes": [conjecture(str(i), "proposed", "sample")
+                           for i in range(1200)] +
+                          [conjecture("minor", "refuted", "sample")], "edges": []}
+        svg = ET.fromstring(figure_outcomes(graph))
+        segments = {r.get("aria-label"): r for r in svg.iter(NS+"rect")
+                    if r.get("aria-label")}
+        for label in ("sample · proposed: 1200", "sample · refuted (kernel certificate): 1"):
+            self.assertIn(label, segments)
+            self.assertEqual(segments[label].find(NS+"title").text, label)
+        # A subpixel bar cannot accommodate its count label. Its exact
+        # count still appears in the accessible label and legend.
+        self.assertLess(float(segments["sample · refuted (kernel certificate): 1"].get("width")), 1)
+        self.assertNotIn("1", labels(ET.tostring(svg)))
+        self.assertIn("1200", labels(ET.tostring(svg)))
+        self.assertIn("1201", labels(ET.tostring(svg)))
+        self.assertIn("refuted (kernel certificate): 1", labels(ET.tostring(svg)))
+
+    def test_long_dag_labels_stay_inside_compact_boxes(self):
+        root = conjecture("conj:graph-root", "formally_verified", "graph_theory")
+        name = "long-name-" + "M" * 300 + "<&end"
+        strategy = "recorded-method-" + "x" * 300
+        dep = {"id": "thm:external", "kind": "theorem", "status": "formally_verified",
+               "metadata": {"proof_name": name}}
+        proof = {"id": "proof:thm:external", "kind": "proof", "metadata": {"strategy": strategy}}
+        graph = {"nodes": [root, dep, proof], "edges": [
+            {"from": root["id"], "to": dep["id"], "relation": "depends_on"}]}
+        svg = ET.fromstring(figure_dag(graph))
+        exact = {n.get("aria-label"): n for n in svg.iter(NS+"text") if n.get("aria-label")}
+        for label in (name, f"recorded verified · {strategy}"):
+            self.assertIn(label, exact)
+            self.assertIn("…", exact[label].text)
+            self.assertEqual(exact[label].find(NS+"title").text, label)
+        self.assertIn("root", labels(ET.tostring(svg)))
+        self.assertEqual(len(list(svg.iter(NS+"line"))), 1)
+
     def test_empty_snapshot_renders_all_panels(self):
         graph = {"nodes": [], "edges": []}
         self.assertIn("0 conjectures", labels(figure_pipeline(graph)))
