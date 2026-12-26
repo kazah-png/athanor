@@ -138,6 +138,41 @@ def compact_text(s: str, size: float, width: float) -> str:
     return candidate(left)
 
 
+def wrap_text(s: str, size: float, width: float) -> list[str]:
+    """Wrap at word boundaries, or within a token wider than the panel.
+
+    Widths use the same approximate advances as compact labels. Scan
+    long tokens once; no character is discarded except layout whitespace.
+    The caller retains the original full label for accessibility.
+    """
+    lines = []
+    line = []
+    occupied = 0.0
+    space = text_width(" ", size)
+    for word in s.split():
+        length = text_width(word, size)
+        if line and occupied + space + length > width:
+            lines.append("".join(line))
+            line, occupied = [], 0.0
+        if line:
+            line.append(" ")
+            occupied += space
+        if length <= width:
+            line.append(word)
+            occupied += length
+        else:
+            for char in word:
+                advance = text_width(char, size)
+                if line and occupied + advance > width:
+                    lines.append("".join(line))
+                    line, occupied = [], 0.0
+                line.append(char)
+                occupied += advance
+    if line:
+        lines.append("".join(line))
+    return lines
+
+
 def t(x, y, s, size=16, fill=TEXT, weight=400, anchor="start", family=FONT,
       *, full_text=None):
     value = str(s)
@@ -667,24 +702,14 @@ def figure_counterexample(graph: dict) -> str:
     caption = f"{nverts} " + ("vertex" if nverts == 1 else "vertices")
     caption += f" · {len(edges)} " + ("edge" if len(edges) == 1 else "edges")
     caption += " (all loops)" if loops == len(edges) and edges else f" ({loops} loops)"
-    body.append(t(255, 470, caption, 15, MUTED, 400, "middle"))
+    body.append(t(255, 470, compact_text(caption, 15, 390), 15,
+                  MUTED, 400, "middle", full_text=caption))
 
     # Facts panel.
     x = 510
-    def wrap(s, size, width):
-        out, cur = [], ""
-        for word in s.split():
-            cand = (cur + " " + word).strip()
-            if text_width(cand, size) > width and cur:
-                out.append(cur)
-                cur = word
-            else:
-                cur = cand
-        return out + [cur]
-
     head = f"Conjecture ({training} training graphs recorded)" if training else "Conjecture"
     lines = [(head, MUTED, 14, FONT, 400)]
-    lines += [(ln, TEXT, 17, FONT, 700) for ln in wrap(conj["statement"], 17, 640)]
+    lines.append((conj["statement"], TEXT, 17, FONT, 700))
     lines += [
         ("", TEXT, 8, FONT, 400),
         ("Lean statement (namespace and binder types elided)", MUTED, 14, FONT, 400),
@@ -694,7 +719,7 @@ def figure_counterexample(graph: dict) -> str:
     ]
     description = (f"g = {edges},  n = {nverts}" if draw_geometry
                    else f"n = {nverts}, edge records = {len(edges)}")
-    lines += [(ln, TEXT, 15, MONO, 400) for ln in wrap(description, 15, 560)]
+    lines.append((description, TEXT, 15, MONO, 400))
     condition = search.get("failing_condition")
     if condition:
         lines.append((f"violates  {condition.replace('Athanor.Graph.', '')}",
@@ -708,9 +733,22 @@ def figure_counterexample(graph: dict) -> str:
     ]
     y = 140
     for s, color, size, fam, weight in lines:
-        if s:
-            body.append(t(x, y, s, size, color, weight, family=fam))
-        y += size + 12
+        if not s:
+            y += size + 12
+            continue
+        wrapped = wrap_text(s, size, w - x - 50)
+        # One accessible name for the entire field, not a series of
+        # duplicated names for its visually wrapped lines.
+        grouped = wrapped != [s]
+        if grouped:
+            body.append(f'<g role="group" aria-label={quoteattr(s)}><title>{escape(s)}</title>')
+        for line in wrapped:
+            body.append(t(x, y, line, size, color, weight, family=fam))
+            y += size + 12
+        if grouped:
+            body.append("</g>")
+        if not wrapped:
+            y += size + 12
     return svg_doc(w, max(h, y + 20), title, body)
 
 

@@ -12,7 +12,7 @@ import xml.etree.ElementTree as ET
 
 from render_figures import (
     figure_counterexample, figure_dag, figure_outcomes, figure_pipeline,
-    svg_doc,
+    svg_doc, text_width,
 )
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -224,6 +224,82 @@ class FigureTests(unittest.TestCase):
             self.assertTrue(any(label.startswith(f"{n} vert") for label in text))
             self.assertIn("recorded refutation · axioms propext", text)
             self.assertEqual(len(list(ET.fromstring(svg).iter(NS+"circle"))), 0)
+
+    def test_long_counterexample_facts_wrap_and_preserve_full_labels(self):
+        graph = self.counterexample_graph(vertices="9"*240, edges="[]")
+        target, witness, cert = graph["nodes"]
+        statement = "Recorded statement " + "界"*300 + " <& tail"
+        lean = "term_" + "W"*250 + " <& result"
+        condition = "condition_" + "W"*240
+        invariant = "measure_" + "界"*250
+        phase = "phase_" + "W"*210
+        axiom = "axiom_" + "M"*280 + "<&"
+        target["statement"] = statement
+        target["lean_statement"] = lean
+        target["metadata"] = {"conjecture": {"training_instances": 37},
+                              "search": {"examined": 17, "failing_condition": condition,
+                                         "invariants": {invariant: 42}}}
+        witness["metadata"]["witness"]["phase"] = phase
+        cert["metadata"]["axioms"] = [axiom]
+        original = json.dumps(graph, sort_keys=True, ensure_ascii=False)
+        svg = ET.fromstring(figure_counterexample(graph))
+        self.assertEqual(json.dumps(graph, sort_keys=True, ensure_ascii=False), original)
+        full = {node.get("aria-label"): node for node in svg.iter(NS+"g")
+                if node.get("aria-label")}
+        for wanted in (statement, lean, f"violates  {condition}", f"{invariant} = 42",
+                       f"recorded refutation · axioms {axiom}",
+                       f"found after 17 edge lists in the {phase} phase",
+                       f"n = {'9'*240}, edge records = 0"):
+            self.assertIn(wanted, full)
+            group = full[wanted]
+            self.assertEqual(group.find(NS+"title").text, wanted)
+            lines = list(group.iter(NS+"text"))
+            self.assertGreater(len(lines), 1)
+            self.assertEqual("".join("".join(line.text.split()) for line in lines),
+                             "".join(wanted.split()))
+        positions = []
+        for node in svg.iter(NS+"text"):
+            x, y = float(node.get("x")), float(node.get("y"))
+            if x == 510:
+                self.assertLessEqual(text_width(node.text, float(node.get("font-size"))), 640+1e-8)
+                positions.append(y)
+        self.assertEqual(positions, sorted(set(positions)))
+        self.assertGreater(int(svg.get("height")), 540)
+        self.assertLess(positions[-1], int(svg.get("height"))-20)
+        caption = next(n for n in svg.iter(NS+"text") if n.get("y") == "470.0")
+        wanted = f"{'9'*240} vertices · 0 edges (0 loops)"
+        self.assertEqual(caption.get("aria-label"), wanted)
+        self.assertEqual(caption.find(NS+"title").text, wanted)
+        self.assertLessEqual(text_width(caption.text, 15), 390)
+
+    def test_counterexample_wrapping_is_deterministic_and_cli_parseable(self):
+        graph = self.counterexample_graph()
+        target, _, cert = graph["nodes"]
+        target["statement"] = ("alpha beta " * 120) + "wide" + "界"*150
+        target["lean_statement"] = "formula_" + "M"*180
+        cert["metadata"]["axioms"] = ["a"*240, "b<&"*100]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            data = root/"graph.json"
+            results = []
+            for i, seed in enumerate(("1", "987")):
+                data.write_text(json.dumps(graph), encoding="utf-8")
+                out = root/str(i)
+                subprocess.run([sys.executable, str(HERE/"render_figures.py"),
+                                "--graph", str(data), "--out", str(out)],
+                               check=True, capture_output=True,
+                               env={**os.environ, "PYTHONHASHSEED": seed})
+                files = list(out.glob("*.svg"))
+                self.assertEqual(len(files), 4)
+                for path in files:
+                    ET.parse(path)
+                results.append((out/"counterexample.svg").read_bytes())
+                graph["nodes"].reverse()
+            self.assertEqual(results[0], results[1])
+            root_svg = ET.fromstring(results[0])
+            self.assertGreater(len(list(root_svg.iter(NS+"g"))), 2)
+            self.assertEqual(len(list(root_svg.iter(NS+"circle"))), 2)
+            self.assertIn("Axioms".lower(), results[0].decode().lower())
 
     def test_cli_preserves_other_panels_for_malformed_record(self):
         graph = self.counterexample_graph(vertices="2", edges="[(0, -1)]")

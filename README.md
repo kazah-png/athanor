@@ -53,7 +53,11 @@ also checks the recorded target/certificate identifiers and integer vertex
 and edge data before illustrating the witness. Malformed witness geometry
 produces a diagnostic without blocking the other figures. Large or visually
 ambiguous witnesses retain their recorded counts and certificate but omit
-the small drawing instead of clipping or overlapping graph edges.
+the small drawing instead of clipping or overlapping graph edges. Long facts
+(including unbroken statement tokens, recorded invariants and axiom labels)
+wrap within the right panel, extending the figure vertically. Wrapped fields
+keep their full displayed label in an accessible SVG group; an oversized
+witness-count caption is shortened visually but retains its exact full text.
 This is a layout and
 record-display check, not a proof or integrity audit. The renderer does not invoke
 the research loop or recheck proofs; run

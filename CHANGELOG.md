@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Wrap the counterexample facts panel without losing labels
+- Apply bounded-width wrapping to every fact, including long unbroken
+  tokens, statement text, invariants, condition, axiom and phase labels.
+  Extend the canvas vertically; retain the full field in an accessible
+  SVG group when its visible text is split across lines.
+- Fit oversized geometry captions within the drawing panel while keeping
+  their exact recorded counts in the title and accessible label.
+- Two new snapshot-only regressions (22 total) check panel bounds,
+  complete escaped labels, large counts, Unicode, and deterministic
+  four-figure CLI output. No historical figure, research or proof changed.
+
+
 ### Keep compact reporting labels within their panels
 - Fit long status chips, domain names, legend items and dependency-node
   labels with middle ellipsis, using conservative approximate advances
