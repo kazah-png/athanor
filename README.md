@@ -41,7 +41,13 @@ recorded identifier. The CLI rejects ambiguous input inventories (duplicate
 JSON keys or node IDs, malformed node/edge fields and invalid recorded check
 lists) before rendering. It also checks that all four generated SVGs are
 valid UTF-8 XML before replacing reports. Invalid input leaves existing
-figures unchanged. Missing reachable endpoints and cycles produce diagnostic
+figures unchanged. The renderer preflights all four output paths, rejecting
+nonregular/read-only destinations and aliases of the input snapshot, then
+stages the complete set inside the output filesystem. It rechecks the
+destination metadata before publishing and preserves ordinary permission
+bits of existing files. Each replacement is atomic individually, not a
+multi-file transaction: if a later rename fails, the diagnostic identifies
+the figures already replaced. Missing reachable endpoints and cycles produce diagnostic
 panels instead of silently drawing an incomplete DAG; long dependency chains
 are layered iteratively. Compact status chips, legends, domain names and
 dependency labels are shortened in the middle when the approximate font

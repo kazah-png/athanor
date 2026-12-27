@@ -17,7 +17,10 @@ import argparse
 import collections
 import json
 import math
+import os
 import pathlib
+import stat
+import tempfile
 import unicodedata
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape, quoteattr
@@ -752,6 +755,63 @@ def figure_counterexample(graph: dict) -> str:
     return svg_doc(w, max(h, y + 20), title, body)
 
 
+def destination_metadata(path: pathlib.Path, source_stat: os.stat_result):
+    """Report a replaceable regular target without following a final symlink."""
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return None
+    if not stat.S_ISREG(info.st_mode) or not (info.st_mode & 0o222):
+        raise OSError(f"not a writable regular figure destination: {path}")
+    if os.path.samestat(info, source_stat):
+        raise OSError(f"figure destination aliases the input snapshot: {path}")
+    return info
+
+
+def unchanged_destination(before, after):
+    """Best-effort identity/content/mode observation, not a path lease."""
+    if before is None or after is None:
+        return before is after
+    return (os.path.samestat(before, after)
+            and before.st_size == after.st_size
+            and before.st_mtime_ns == after.st_mtime_ns
+            and before.st_mode == after.st_mode)
+
+
+def publish_figures(out: pathlib.Path, encoded: dict[str, bytes],
+                    source: pathlib.Path) -> None:
+    """Stage a complete set, then replace each fixed destination separately."""
+    source_stat = source.stat()
+    out.mkdir(parents=True, exist_ok=True)
+    targets = {name: out / name for name in encoded}
+    before = {name: destination_metadata(path, source_stat)
+              for name, path in targets.items()}
+    # A private directory on the destination filesystem permits normal
+    # creation permissions without exposing incomplete staged SVG files.
+    with tempfile.TemporaryDirectory(prefix=".figures-", dir=out) as directory:
+        stage = pathlib.Path(directory)
+        for name, data in encoded.items():
+            path = stage / name
+            if path.write_bytes(data) != len(data):
+                raise OSError(f"short write while staging {name}")
+            if before[name] is not None:
+                # Preserve ordinary permission bits, not ownership or special bits.
+                path.chmod(stat.S_IMODE(before[name].st_mode) & 0o777)
+        # Recheck the whole inventory before replacing any target. Individual
+        # renames are atomic, but the set is not a filesystem transaction.
+        for name, path in targets.items():
+            if not unchanged_destination(before[name], destination_metadata(path, source_stat)):
+                raise OSError(f"figure destination changed while staging: {path}")
+        published = []
+        for name, path in targets.items():
+            try:
+                os.replace(stage / name, path)
+            except OSError as exc:
+                completed = ", ".join(published) or "none"
+                raise OSError(f"cannot replace {path} (already published: {completed}): {exc}") from exc
+            published.append(name)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--graph", default="artifacts/knowledge/graph.json")
@@ -774,9 +834,11 @@ def main() -> None:
             RecursionError, ET.ParseError) as exc:
         ap.error(f"invalid snapshot: {exc}")
     out = pathlib.Path(args.out)
-    out.mkdir(parents=True, exist_ok=True)
-    for name, svg in encoded.items():
-        (out / name).write_bytes(svg)
+    try:
+        publish_figures(out, encoded, pathlib.Path(args.graph))
+    except OSError as exc:
+        ap.error(f"cannot publish figures: {exc}")
+    for name in encoded:
         print(f"wrote {out / name}")
 
 

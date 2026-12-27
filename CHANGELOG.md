@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### Stage and preflight all four SVG reports before replacement
+- Reject nonregular, read-only and input-aliasing destinations before
+  writing the reports. Stage every validated SVG in a private directory
+  on the destination filesystem, retain ordinary mode bits of existing
+  targets, and recheck the complete destination inventory before replacing.
+- A failed staging write or detected destination change leaves existing
+  figures untouched; individual atomic replacements are not a four-file
+  transaction. A late rename error reports already published names and
+  cleans remaining stages where possible.
+- Three snapshot-only regressions (25 total) exercise late write/short
+  write, changes during staging, directory/symlink/read-only/input aliases,
+  ordinary modes and partial publication. No historical figure, research,
+  proof or CI definition changed.
+
+
 ### Wrap the counterexample facts panel without losing labels
 - Apply bounded-width wrapping to every fact, including long unbroken
   tokens, statement text, invariants, condition, axiom and phase labels.

@@ -4,15 +4,17 @@ from __future__ import annotations
 import json
 import os
 import pathlib
+import stat
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import xml.etree.ElementTree as ET
 
 from render_figures import (
     figure_counterexample, figure_dag, figure_outcomes, figure_pipeline,
-    svg_doc, text_width,
+    publish_figures, svg_doc, text_width,
 )
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -530,6 +532,147 @@ class FigureTests(unittest.TestCase):
             self.assertIn("unknown", labels((out/"outcomes.svg").read_bytes()))
             for svg in out.glob("*.svg"):
                 ET.parse(svg)
+
+    def test_cli_preflights_every_destination_and_refuses_input_alias(self):
+        names = ("pipeline.svg", "outcomes.svg", "graph-theory-dag.svg", "counterexample.svg")
+        graph = {"nodes": [], "edges": []}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            data = root/"graph.json"
+            data.write_text(json.dumps(graph), encoding="utf-8")
+            out = root/"figures"
+            out.mkdir()
+            for name in names[:-1]:
+                (out/name).write_bytes(b"old "+name.encode())
+            before = {p.name: p.read_bytes() for p in out.iterdir()}
+            late = out/names[-1]
+            args = [sys.executable, str(HERE/"render_figures.py"),
+                    "--graph", str(data), "--out", str(out)]
+            for kind in ("directory", "readonly", "symlink", "dangling"):
+                if kind in ("symlink", "dangling") and os.name != "posix":
+                    continue
+                with self.subTest(kind=kind):
+                    if kind == "directory":
+                        late.mkdir()
+                        (late/"keep").write_bytes(b"keep")
+                    elif kind == "readonly":
+                        late.write_bytes(b"read-only")
+                        late.chmod(0o444)
+                    else:
+                        late.symlink_to(data if kind == "symlink" else root/"missing")
+                    result = subprocess.run(args, capture_output=True)
+                    self.assertEqual(result.returncode, 2)
+                    self.assertIn(b"cannot publish figures", result.stderr)
+                    self.assertNotIn(b"Traceback", result.stderr)
+                    self.assertEqual({name: (out/name).read_bytes() for name in before}, before)
+                    self.assertFalse(any(out.glob(".figures-*")))
+                    if kind == "directory":
+                        self.assertEqual((late/"keep").read_bytes(), b"keep")
+                        (late/"keep").unlink()
+                        late.rmdir()
+                    else:
+                        if kind == "readonly":
+                            self.assertEqual(late.read_bytes(), b"read-only")
+                            late.chmod(0o644)
+                        else:
+                            self.assertTrue(late.is_symlink())
+                        late.unlink()
+            if os.name == "posix":
+                os.link(data, late)
+                result = subprocess.run(args, capture_output=True)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(b"aliases the input snapshot", result.stderr)
+                late.unlink()
+            # A syntactically valid graph named like a report is still input.
+            late.write_text(json.dumps(graph), encoding="utf-8")
+            snapshot = late.read_bytes()
+            args[3] = str(late)
+            result = subprocess.run(args, capture_output=True)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn(b"aliases the input snapshot", result.stderr)
+            self.assertEqual(late.read_bytes(), snapshot)
+            self.assertEqual({name: (out/name).read_bytes() for name in before}, before)
+            self.assertEqual(data.read_text(encoding="utf-8"), json.dumps(graph))
+            self.assertEqual(set(p.name for p in out.iterdir()), set(names))
+
+    def test_stages_complete_set_before_publication_and_preserves_modes(self):
+        # The publication helper receives inert, already validated byte fixtures.
+        names = ("one.svg", "two.svg", "three.svg", "four.svg")
+        encoded = {name: b"new "+name.encode() for name in names}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            source = root/"graph.json"
+            source.write_bytes(b"source")
+            out = root/"out"
+            out.mkdir()
+            for name in names:
+                (out/name).write_bytes(b"old "+name.encode())
+            if os.name == "posix":
+                (out/names[0]).chmod(0o600)
+            before = {p.name: p.read_bytes() for p in out.iterdir()}
+            write = pathlib.Path.write_bytes
+
+            def fail_late(path, data):
+                # New data may exist only inside the private stage, never
+                # at a report path before all writes finish.
+                self.assertEqual({name: (out/name).read_bytes() for name in before}, before)
+                if path.name == names[-1]:
+                    raise OSError("injected late stage write")
+                return write(path, data)
+
+            with mock.patch.object(pathlib.Path, "write_bytes", fail_late):
+                with self.assertRaisesRegex(OSError, "injected late stage write"):
+                    publish_figures(out, encoded, source)
+            self.assertEqual({p.name: p.read_bytes() for p in out.iterdir()}, before)
+
+            def short_late(path, data):
+                return write(path, data[:-1] if path.name == names[-1] else data)
+            with mock.patch.object(pathlib.Path, "write_bytes", short_late):
+                with self.assertRaisesRegex(OSError, "short write"):
+                    publish_figures(out, encoded, source)
+            self.assertEqual({p.name: p.read_bytes() for p in out.iterdir()}, before)
+
+            # A changed last target is detected before any replacement.
+            def change_late(path, data):
+                size = write(path, data)
+                if path.name == names[-1]:
+                    write(out/names[-1], b"changed while staging")
+                return size
+            with mock.patch.object(pathlib.Path, "write_bytes", change_late):
+                with self.assertRaisesRegex(OSError, "changed while staging"):
+                    publish_figures(out, encoded, source)
+            before[names[-1]] = b"changed while staging"
+            self.assertEqual({p.name: p.read_bytes() for p in out.iterdir()}, before)
+            publish_figures(out, encoded, source)
+            self.assertEqual({p.name: p.read_bytes() for p in out.iterdir()}, encoded)
+            if os.name == "posix":
+                self.assertEqual(stat.S_IMODE((out/names[0]).stat().st_mode), 0o600)
+            self.assertEqual(source.read_bytes(), b"source")
+
+    def test_late_rename_failure_reports_partial_publication_and_cleans_stage(self):
+        names = ("one.svg", "two.svg", "three.svg", "four.svg")
+        encoded = {name: b"new "+name.encode() for name in names}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            source = root/"graph.json"
+            source.write_bytes(b"source")
+            out = root/"out"
+            out.mkdir()
+            for name in names:
+                (out/name).write_bytes(b"old "+name.encode())
+            replace = os.replace
+            def fail_replace(stage, path):
+                if path.name == names[2]:
+                    raise OSError("injected rename failure")
+                return replace(stage, path)
+            with mock.patch("render_figures.os.replace", fail_replace):
+                with self.assertRaisesRegex(OSError, "already published: one.svg, two.svg"):
+                    publish_figures(out, encoded, source)
+            for i, name in enumerate(names):
+                self.assertEqual((out/name).read_bytes(),
+                                 (b"new " if i<2 else b"old ")+name.encode())
+            self.assertEqual(set(p.name for p in out.iterdir()), set(names))
+            self.assertEqual(source.read_bytes(), b"source")
 
     def test_svg_title_attribute_and_text_are_escaped(self):
         title = 'A "quote" & <tag>'
