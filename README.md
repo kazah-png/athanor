@@ -41,7 +41,14 @@ recorded identifier. The CLI rejects ambiguous input inventories (duplicate
 JSON keys or node IDs, malformed node/edge fields and invalid recorded check
 lists) before rendering. It also checks that all four generated SVGs are
 valid UTF-8 XML before replacing reports. Invalid input leaves existing
-figures unchanged. The renderer preflights all four output paths, rejecting
+figures unchanged. The input must be a regular file, not a final symlink,
+directory or stream. The reader opens it with nonblocking/no-follow flags
+where available, checks the opened identity and observed byte extent and
+rejects detected changes before/during reading. The same source observation
+is checked again before creating the output directory and after staging, so
+a changed input does not silently yield reports for an earlier capture. These
+are best-effort metadata comparisons, not an atomic snapshot or integrity
+guarantee. The renderer preflights all four output paths, rejecting
 nonregular/read-only destinations and aliases of the input snapshot, then
 stages the complete set inside the output filesystem. It rechecks the
 destination metadata before publishing and preserves ordinary permission

@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Keep figure publication tied to the captured input
+- Require a regular final input entry, open read-only with nonblocking
+  and no-follow flags where available, and compare the file descriptor
+  and named source before accepting the exact observed byte extent.
+  Growth, truncation and detected source replacement fail closed.
+- Carry the captured source metadata through rendering and check it
+  again before output-directory creation and after all SVGs are staged.
+  This is a best-effort metadata observation, not an atomic snapshot,
+  integrity guarantee or a multi-file transaction.
+- Four snapshot-only regressions (29 total) cover partial reads and EOF,
+  directory/link/FIFO rejection, replacement and mutation during reads,
+  and input changes before or during staging. Historical figures,
+  research, proofs and CI definitions are unchanged.
+
 ### Stage and preflight all four SVG reports before replacement
 - Reject nonregular, read-only and input-aliasing destinations before
   writing the reports. Stage every validated SVG in a private directory

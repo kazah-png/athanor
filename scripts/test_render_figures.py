@@ -14,7 +14,7 @@ import xml.etree.ElementTree as ET
 
 from render_figures import (
     figure_counterexample, figure_dag, figure_outcomes, figure_pipeline,
-    publish_figures, svg_doc, text_width,
+    load_snapshot, publish_figures, read_snapshot, svg_doc, text_width,
 )
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -673,6 +673,165 @@ class FigureTests(unittest.TestCase):
                                  (b"new " if i<2 else b"old ")+name.encode())
             self.assertEqual(set(p.name for p in out.iterdir()), set(names))
             self.assertEqual(source.read_bytes(), b"source")
+
+    def test_checked_snapshot_reads_partial_chunks_and_clean_eof(self):
+        graph = {"nodes": [], "edges": [], "label": "inert " + "é" * 40000}
+        raw = json.dumps(graph, ensure_ascii=False).encode("utf-8")
+        with tempfile.TemporaryDirectory() as tmp:
+            source = pathlib.Path(tmp) / "graph.json"
+            source.write_bytes(raw)
+            real_read = os.read
+            reads = []
+            def partial(fd, size):
+                data = real_read(fd, min(size, 997))
+                reads.append((fd, size, len(data)))
+                return data
+            with mock.patch("render_figures.os.read", partial):
+                actual, observed = load_snapshot(source)
+            self.assertEqual(actual, graph)
+            self.assertEqual(observed.st_size, len(raw))
+            self.assertGreater(len(reads), 2)
+            self.assertEqual(sum(r[2] for r in reads), len(raw))
+            self.assertEqual(reads[-1][1:], (1, 0))
+            with self.assertRaises(OSError):
+                os.fstat(reads[-1][0])
+            self.assertEqual(source.read_bytes(), raw)
+
+    def test_cli_rejects_nonregular_snapshots_without_opening_them(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            valid = root / "valid.json"
+            valid.write_text('{"nodes":[],"edges":[]}', encoding="utf-8")
+            out = root / "figures"
+            args = [sys.executable, str(HERE / "render_figures.py"),
+                    "--graph", str(valid), "--out", str(out)]
+            subprocess.run(args, check=True, capture_output=True)
+            before = {p.name: p.read_bytes() for p in out.iterdir()}
+            directory = root / "directory"
+            directory.mkdir()
+            paths = [directory]
+            if os.name == "posix":
+                link, dangling, fifo = (root / name for name in ("link", "dangling", "fifo"))
+                link.symlink_to(valid)
+                dangling.symlink_to(root / "absent")
+                os.mkfifo(fifo)
+                paths.extend((link, dangling, fifo))
+            for path in paths:
+                with self.subTest(path=path.name):
+                    args[3] = str(path)
+                    result = subprocess.run(args, capture_output=True, timeout=5)
+                    self.assertEqual(result.returncode, 2)
+                    self.assertIn(b"invalid snapshot", result.stderr)
+                    self.assertIn(b"not a regular input snapshot", result.stderr)
+                    self.assertNotIn(b"Traceback", result.stderr)
+                    self.assertEqual({p.name: p.read_bytes() for p in out.iterdir()}, before)
+                    args[-1] = str(root / "new")
+                    self.assertEqual(subprocess.run(args, capture_output=True, timeout=5).returncode, 2)
+                    self.assertFalse((root / "new").exists())
+                    args[-1] = str(out)
+
+    def test_snapshot_identity_changes_and_short_reads_are_rejected(self):
+        raw = b'{"nodes":[],"edges":[]}'
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            source, replacement = root / "graph.json", root / "replacement"
+            source.write_bytes(raw)
+            replacement.write_bytes(raw)
+            real_open = os.open
+            opened = []
+            def replace_before_open(path, flags):
+                os.replace(replacement, source)
+                fd = real_open(path, flags)
+                opened.append(fd)
+                return fd
+            with mock.patch("render_figures.os.open", replace_before_open):
+                with self.assertRaisesRegex(OSError, "changed before read"):
+                    read_snapshot(source)
+            with self.assertRaises(OSError):
+                os.fstat(opened[0])
+            if os.name == "posix" and hasattr(os, "O_NONBLOCK"):
+                source.write_bytes(raw)
+                opened.clear()
+                def fifo_before_open(path, flags):
+                    self.assertTrue(flags & os.O_NONBLOCK)
+                    source.unlink()
+                    os.mkfifo(source)
+                    fd = real_open(path, flags)
+                    opened.append(fd)
+                    return fd
+                with mock.patch("render_figures.os.open", fifo_before_open):
+                    with self.assertRaisesRegex(OSError, "changed before read"):
+                        read_snapshot(source)
+                with self.assertRaises(OSError):
+                    os.fstat(opened[0])
+                source.unlink()
+            real_read = os.read
+            for change in ("short", "append", "unlink", "replace"):
+                with self.subTest(change=change):
+                    source.write_bytes(raw)
+                    replacement.write_bytes(raw)
+                    seen = []
+                    def change_after_first_read(fd, size):
+                        if not seen:
+                            seen.append(fd)
+                            data = real_read(fd, min(size, 5))
+                            if change == "append":
+                                with source.open("ab") as stream:
+                                    stream.write(b" ")
+                            elif change == "unlink":
+                                source.unlink()
+                            elif change == "replace":
+                                os.replace(replacement, source)
+                            return data
+                        if change == "short":
+                            return b""
+                        return real_read(fd, size)
+                    # Windows may prohibit unlinking/renaming an open handle.
+                    if os.name != "posix" and change in ("unlink", "replace"):
+                        continue
+                    with mock.patch("render_figures.os.read", change_after_first_read):
+                        with self.assertRaisesRegex(OSError, "input snapshot changed"):
+                            read_snapshot(source)
+                    with self.assertRaises(OSError):
+                        os.fstat(seen[0])
+            source.write_bytes(raw)
+            self.assertEqual(read_snapshot(source)[0], raw)
+
+    def test_source_change_after_capture_or_staging_preserves_reports(self):
+        encoded = {name: b"new " + name.encode()
+                   for name in ("one.svg", "two.svg", "three.svg", "four.svg")}
+        graph = b'{"nodes":[],"edges":[]}'
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            source = root / "graph.json"
+            out = root / "out"
+            out.mkdir()
+            for name in encoded:
+                (out / name).write_bytes(b"old " + name.encode())
+            before = {p.name: p.read_bytes() for p in out.iterdir()}
+            source.write_bytes(graph)
+            _, observed = load_snapshot(source)
+            replacement = root / "replacement"
+            replacement.write_bytes(graph)
+            os.replace(replacement, source)
+            with self.assertRaisesRegex(OSError, "input snapshot changed"):
+                publish_figures(root / "new", encoded, source, source_stat=observed)
+            self.assertFalse((root / "new").exists())
+            _, observed = load_snapshot(source)
+            write = pathlib.Path.write_bytes
+            def change_during_stage(path, data):
+                count = write(path, data)
+                if path.name == "four.svg":
+                    write(source, graph + b" ")
+                return count
+            with mock.patch.object(pathlib.Path, "write_bytes", change_during_stage):
+                with self.assertRaisesRegex(OSError, "input snapshot changed"):
+                    publish_figures(out, encoded, source, source_stat=observed)
+            self.assertEqual({p.name: p.read_bytes() for p in out.iterdir()}, before)
+            self.assertEqual(source.read_bytes(), graph + b" ")
+            _, observed = load_snapshot(source)
+            publish_figures(out, encoded, source, source_stat=observed)
+            self.assertEqual({p.name: p.read_bytes() for p in out.iterdir()}, encoded)
 
     def test_svg_title_attribute_and_text_are_escaped(self):
         title = 'A "quote" & <tag>'

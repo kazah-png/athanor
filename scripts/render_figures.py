@@ -259,12 +259,64 @@ def validate_snapshot(graph):
     # Reachability, cycles and witness geometry remain panel diagnostics.
 
 
-def load(path: pathlib.Path) -> dict:
-    graph = json.loads(path.read_text(encoding="utf-8"),
-                       object_pairs_hook=_unique_object,
+def source_signature(info: os.stat_result) -> tuple:
+    """Compare observations without treating them as a filesystem lease."""
+    return (info.st_dev, info.st_ino, info.st_mode, info.st_size,
+            info.st_mtime_ns, info.st_ctime_ns)
+
+
+def source_metadata(path: pathlib.Path) -> os.stat_result:
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode):
+        raise OSError(f"not a regular input snapshot: {path}")
+    return info
+
+
+def check_source(path: pathlib.Path, original: os.stat_result) -> None:
+    try:
+        current = source_metadata(path)
+    except OSError as exc:
+        raise OSError(f"input snapshot changed: {path}") from exc
+    if source_signature(current) != source_signature(original):
+        raise OSError(f"input snapshot changed: {path}")
+
+
+def read_snapshot(path: pathlib.Path) -> tuple[bytes, os.stat_result]:
+    """Read exactly one observed regular file, without following a final symlink."""
+    original = source_metadata(path)
+    flags = (os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0)
+             | getattr(os, "O_BINARY", 0) | getattr(os, "O_CLOEXEC", 0))
+    fd = os.open(path, flags)
+    try:
+        if source_signature(os.fstat(fd)) != source_signature(original):
+            raise OSError(f"input snapshot changed before read: {path}")
+        data = bytearray()
+        # A growing input cannot keep this read running past its observed
+        # extent. The extra byte distinguishes a clean EOF from growth.
+        while len(data) <= original.st_size:
+            chunk = os.read(fd, min(65536, original.st_size + 1 - len(data)))
+            if not chunk:
+                break
+            data.extend(chunk)
+        if (len(data) != original.st_size
+                or source_signature(os.fstat(fd)) != source_signature(original)):
+            raise OSError(f"input snapshot changed during read: {path}")
+        check_source(path, original)
+        return bytes(data), original
+    finally:
+        os.close(fd)
+
+
+def load_snapshot(path: pathlib.Path) -> tuple[dict, os.stat_result]:
+    data, original = read_snapshot(path)
+    graph = json.loads(data.decode("utf-8"), object_pairs_hook=_unique_object,
                        parse_constant=_nonfinite, parse_float=_finite_float)
     validate_snapshot(graph)
-    return graph
+    return graph, original
+
+
+def load(path: pathlib.Path) -> dict:
+    return load_snapshot(path)[0]
 
 
 def conjectures(graph: dict) -> list[dict]:
@@ -779,9 +831,11 @@ def unchanged_destination(before, after):
 
 
 def publish_figures(out: pathlib.Path, encoded: dict[str, bytes],
-                    source: pathlib.Path) -> None:
+                    source: pathlib.Path, *, source_stat: os.stat_result | None = None) -> None:
     """Stage a complete set, then replace each fixed destination separately."""
-    source_stat = source.stat()
+    if source_stat is None:
+        source_stat = source_metadata(source)
+    check_source(source, source_stat)
     out.mkdir(parents=True, exist_ok=True)
     targets = {name: out / name for name in encoded}
     before = {name: destination_metadata(path, source_stat)
@@ -802,6 +856,7 @@ def publish_figures(out: pathlib.Path, encoded: dict[str, bytes],
         for name, path in targets.items():
             if not unchanged_destination(before[name], destination_metadata(path, source_stat)):
                 raise OSError(f"figure destination changed while staging: {path}")
+        check_source(source, source_stat)
         published = []
         for name, path in targets.items():
             try:
@@ -818,7 +873,8 @@ def main() -> None:
     ap.add_argument("--out", default="assets/figures")
     args = ap.parse_args()
     try:
-        graph = load(pathlib.Path(args.graph))
+        source = pathlib.Path(args.graph)
+        graph, source_stat = load_snapshot(source)
         figures = {
             "pipeline.svg": figure_pipeline(graph),
             "outcomes.svg": figure_outcomes(graph),
@@ -835,7 +891,7 @@ def main() -> None:
         ap.error(f"invalid snapshot: {exc}")
     out = pathlib.Path(args.out)
     try:
-        publish_figures(out, encoded, pathlib.Path(args.graph))
+        publish_figures(out, encoded, source, source_stat=source_stat)
     except OSError as exc:
         ap.error(f"cannot publish figures: {exc}")
     for name in encoded:
