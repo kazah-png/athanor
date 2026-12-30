@@ -50,10 +50,15 @@ a changed input does not silently yield reports for an earlier capture. These
 are best-effort metadata comparisons, not an atomic snapshot or integrity
 guarantee. The renderer preflights all four output paths, rejecting
 nonregular/read-only destinations and aliases of the input snapshot, then
-stages the complete set inside the output filesystem. It rechecks the
-destination metadata before publishing and preserves ordinary permission
-bits of existing files. Each replacement is atomic individually, not a
-multi-file transaction: if a later rename fails, the diagnostic identifies
+stages the complete set in the initially resolved output directory using
+exclusive files, checking complete writes and the staged file identities.
+The source, output directory, staged entries and destination metadata are
+rechecked before publication and again for each replacement. Existing
+ordinary permission bits are preserved. Cleanup removes only recognized
+staging entries where possible; substituted directories or foreign files
+may leave temporary entries behind. These checks do not acquire a path
+lease. Each replacement is atomic individually, not a multi-file
+transaction: if a later check or rename fails, the diagnostic identifies
 the figures already replaced. Missing reachable endpoints and cycles produce diagnostic
 panels instead of silently drawing an incomplete DAG; long dependency chains
 are layered iteratively. Compact status chips, legends, domain names and

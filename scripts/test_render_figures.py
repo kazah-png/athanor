@@ -612,33 +612,34 @@ class FigureTests(unittest.TestCase):
             before = {p.name: p.read_bytes() for p in out.iterdir()}
             write = pathlib.Path.write_bytes
 
-            def fail_late(path, data):
+            def fail_late(path, stream, data):
                 # New data may exist only inside the private stage, never
                 # at a report path before all writes finish.
                 self.assertEqual({name: (out/name).read_bytes() for name in before}, before)
                 if path.name == names[-1]:
+                    stream.write(data[:2])
                     raise OSError("injected late stage write")
-                return write(path, data)
+                return stream.write(data)
 
-            with mock.patch.object(pathlib.Path, "write_bytes", fail_late):
+            with mock.patch("render_figures._write_stage_data", fail_late):
                 with self.assertRaisesRegex(OSError, "injected late stage write"):
                     publish_figures(out, encoded, source)
             self.assertEqual({p.name: p.read_bytes() for p in out.iterdir()}, before)
 
-            def short_late(path, data):
-                return write(path, data[:-1] if path.name == names[-1] else data)
-            with mock.patch.object(pathlib.Path, "write_bytes", short_late):
+            def short_late(path, stream, data):
+                return stream.write(data[:-1] if path.name == names[-1] else data)
+            with mock.patch("render_figures._write_stage_data", short_late):
                 with self.assertRaisesRegex(OSError, "short write"):
                     publish_figures(out, encoded, source)
             self.assertEqual({p.name: p.read_bytes() for p in out.iterdir()}, before)
 
             # A changed last target is detected before any replacement.
-            def change_late(path, data):
-                size = write(path, data)
+            def change_late(path, stream, data):
+                size = stream.write(data)
                 if path.name == names[-1]:
                     write(out/names[-1], b"changed while staging")
                 return size
-            with mock.patch.object(pathlib.Path, "write_bytes", change_late):
+            with mock.patch("render_figures._write_stage_data", change_late):
                 with self.assertRaisesRegex(OSError, "changed while staging"):
                     publish_figures(out, encoded, source)
             before[names[-1]] = b"changed while staging"
@@ -673,6 +674,107 @@ class FigureTests(unittest.TestCase):
                                  (b"new " if i<2 else b"old ")+name.encode())
             self.assertEqual(set(p.name for p in out.iterdir()), set(names))
             self.assertEqual(source.read_bytes(), b"source")
+
+    @unittest.skipUnless(os.name == "posix", "requires POSIX directory and link semantics")
+    def test_substituted_staging_file_or_directory_is_not_published_or_removed(self):
+        names = ("one.svg", "two.svg")
+        encoded = {name: b"new " + name.encode() for name in names}
+        for change in ("file", "missing", "directory"):
+            with self.subTest(change=change), tempfile.TemporaryDirectory() as tmp:
+                root = pathlib.Path(tmp)
+                source = root / "graph.json"
+                source.write_bytes(b"source")
+                out = root / "out"
+                out.mkdir()
+                old = {name: b"old " + name.encode() for name in names}
+                for name, data in old.items():
+                    (out / name).write_bytes(data)
+                stage_path = []
+                def mutate(path, stream, data):
+                    count = stream.write(data)
+                    if path.name == names[-1]:
+                        stage = path.parent
+                        stage_path.append(stage)
+                        if change == "directory":
+                            stage.rename(root / "moved")
+                            stage.mkdir()
+                            (stage / names[0]).write_bytes(b"foreign")
+                        elif change == "file":
+                            foreign = root / "foreign"
+                            foreign.write_bytes(b"foreign")
+                            os.replace(foreign, stage / names[0])
+                        else:
+                            (stage / names[0]).unlink()
+                    return count
+                with mock.patch("render_figures._write_stage_data", mutate):
+                    with self.assertRaisesRegex(OSError, "stage(d figure| directory) changed"):
+                        publish_figures(out, encoded, source)
+                self.assertEqual({name: (out / name).read_bytes() for name in old}, old)
+                stage = stage_path[0]
+                if change == "directory":
+                    self.assertEqual((stage / names[0]).read_bytes(), b"foreign")
+                    self.assertEqual((root / "moved" / names[0]).read_bytes(), encoded[names[0]])
+                elif change == "file":
+                    self.assertEqual({p.name: p.read_bytes() for p in stage.iterdir()},
+                                     {names[0]: b"foreign"})
+                else:
+                    self.assertFalse(stage.exists())
+                self.assertEqual(source.read_bytes(), b"source")
+
+    @unittest.skipUnless(os.name == "posix", "requires POSIX directory and link semantics")
+    def test_output_directory_alias_must_remain_stable(self):
+        encoded = {"one.svg": b"new one", "two.svg": b"new two"}
+        for change in ("none", "retarget", "remove"):
+            with self.subTest(change=change), tempfile.TemporaryDirectory() as tmp:
+                root = pathlib.Path(tmp)
+                source = root / "graph.json"
+                source.write_bytes(b"source")
+                out, other, alias = root / "out", root / "other", root / "alias"
+                out.mkdir()
+                other.mkdir()
+                alias.symlink_to(out, target_is_directory=True)
+                old = {name: b"old " + name.encode() for name in encoded}
+                for name, data in old.items():
+                    (out / name).write_bytes(data)
+                    (other / name).write_bytes(b"other")
+                def mutate(path, stream, data):
+                    count = stream.write(data)
+                    if path.name == "two.svg" and change != "none":
+                        alias.unlink()
+                        if change == "retarget":
+                            alias.symlink_to(other, target_is_directory=True)
+                    return count
+                with mock.patch("render_figures._write_stage_data", mutate):
+                    if change == "none":
+                        publish_figures(alias, encoded, source)
+                    else:
+                        with self.assertRaisesRegex(OSError, "output directory changed"):
+                            publish_figures(alias, encoded, source)
+                self.assertEqual({p.name: p.read_bytes() for p in out.iterdir()},
+                                 encoded if change == "none" else old)
+                self.assertEqual({p.name: p.read_bytes() for p in other.iterdir()},
+                                 {name: b"other" for name in encoded})
+
+    def test_destination_changes_between_replacements_are_reported(self):
+        encoded = {"one.svg": b"new one", "two.svg": b"new two", "three.svg": b"new three"}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            source = root / "graph.json"
+            source.write_bytes(b"source")
+            out = root / "out"
+            out.mkdir()
+            for name in encoded:
+                (out / name).write_bytes(b"old")
+            replace = os.replace
+            def change_after_first(stage, path):
+                replace(stage, path)
+                if path.name == "one.svg":
+                    (out / "two.svg").write_bytes(b"changed")
+            with mock.patch("render_figures.os.replace", change_after_first):
+                with self.assertRaisesRegex(OSError, "already published: one.svg.*changed before replacement"):
+                    publish_figures(out, encoded, source)
+            self.assertEqual({p.name: p.read_bytes() for p in out.iterdir()},
+                             {"one.svg": b"new one", "two.svg": b"changed", "three.svg": b"old"})
 
     def test_checked_snapshot_reads_partial_chunks_and_clean_eof(self):
         graph = {"nodes": [], "edges": [], "label": "inert " + "é" * 40000}
@@ -819,12 +921,12 @@ class FigureTests(unittest.TestCase):
             self.assertFalse((root / "new").exists())
             _, observed = load_snapshot(source)
             write = pathlib.Path.write_bytes
-            def change_during_stage(path, data):
-                count = write(path, data)
+            def change_during_stage(path, stream, data):
+                count = stream.write(data)
                 if path.name == "four.svg":
                     write(source, graph + b" ")
                 return count
-            with mock.patch.object(pathlib.Path, "write_bytes", change_during_stage):
+            with mock.patch("render_figures._write_stage_data", change_during_stage):
                 with self.assertRaisesRegex(OSError, "input snapshot changed"):
                     publish_figures(out, encoded, source, source_stat=observed)
             self.assertEqual({p.name: p.read_bytes() for p in out.iterdir()}, before)

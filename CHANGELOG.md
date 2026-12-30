@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### Check staged figure identities before each replacement
+- Anchor temporary creation to the initially resolved output directory.
+  Use exclusive staging files, record their opened identities before
+  writing, check complete byte extents and preserve ordinary permissions.
+- Recheck source, directory, staged file and destination observations
+  before publication and each rename. Stable directory aliases work, but
+  detected retargeting or replacement fails; late failures report the
+  names already published. Cleanup does not recursively remove foreign
+  staging directories or substituted entries. These are best-effort
+  observations, not a path lease or multi-file transaction.
+- Three new inert publication regressions (32 total) cover replaced or
+  missing staging entries, output-directory alias changes and changes
+  between renames. Historical figures, research, proofs and CI
+  definitions are unchanged.
+
 ### Keep figure publication tied to the captured input
 - Require a regular final input entry, open read-only with nonblocking
   and no-follow flags where available, and compare the file descriptor

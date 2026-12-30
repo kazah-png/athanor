@@ -830,41 +830,149 @@ def unchanged_destination(before, after):
             and before.st_mode == after.st_mode)
 
 
+def directory_identity(path: pathlib.Path) -> tuple:
+    info = path.lstat()
+    if not stat.S_ISDIR(info.st_mode):
+        raise OSError(f"not a regular figure directory: {path}")
+    return info.st_dev, info.st_ino, info.st_mode
+
+
+def _write_stage_data(path, stream, data):
+    """Write the bytes to the already-open, exclusive staging file."""
+    return stream.write(data)
+
+
+class FigureStage:
+    """Own only the staging entries actually created by this publication."""
+
+    def __init__(self, directory: pathlib.Path):
+        self.path = pathlib.Path(tempfile.mkdtemp(prefix=".figures-", dir=directory))
+        self.identity = directory_identity(self.path)
+        self.entries = {}
+
+    def check_directory(self):
+        try:
+            current = directory_identity(self.path)
+        except OSError as exc:
+            raise OSError(f"figure stage directory changed: {self.path}") from exc
+        if current != self.identity:
+            raise OSError(f"figure stage directory changed: {self.path}")
+
+    def check_entry(self, name):
+        self.check_directory()
+        path = self.path / name
+        try:
+            info = path.lstat()
+        except OSError as exc:
+            raise OSError(f"staged figure changed: {path}") from exc
+        if (not stat.S_ISREG(info.st_mode)
+                or source_signature(info) != source_signature(self.entries[name])):
+            raise OSError(f"staged figure changed: {path}")
+
+    def write(self, name, data, previous):
+        self.check_directory()
+        path = self.path / name
+        # The exclusive open records ownership before any encoder WRITE
+        # or flush can fail. The final path is not a trusted file identity.
+        with path.open("xb") as stream:
+            self.entries[name] = os.fstat(stream.fileno())
+            if _write_stage_data(path, stream, data) != len(data):
+                raise OSError(f"short write while staging {name}")
+            stream.flush()
+            if previous is not None:
+                mode = stat.S_IMODE(previous.st_mode) & 0o777
+                if hasattr(os, "fchmod"):
+                    os.fchmod(stream.fileno(), mode)
+                else:
+                    # On platforms without fchmod, check the still-open
+                    # file's named entry before the mode update.
+                    self.entries[name] = os.fstat(stream.fileno())
+                    self.check_entry(name)
+                    path.chmod(mode)
+            self.entries[name] = os.fstat(stream.fileno())
+            if self.entries[name].st_size != len(data):
+                raise OSError(f"staged figure size changed: {path}")
+        self.check_entry(name)
+
+    def cleanup(self):
+        # Do not recursively remove a substituted directory, or unlink
+        # foreign entries merely because their names match an output.
+        for name, created in self.entries.items():
+            try:
+                self.check_directory()
+                path = self.path / name
+                observed = path.lstat()
+                if stat.S_ISREG(observed.st_mode) and os.path.samestat(created, observed):
+                    path.unlink()
+            except OSError:
+                pass
+        try:
+            self.check_directory()
+            self.path.rmdir()
+        except OSError:
+            pass
+
+
 def publish_figures(out: pathlib.Path, encoded: dict[str, bytes],
                     source: pathlib.Path, *, source_stat: os.stat_result | None = None) -> None:
     """Stage a complete set, then replace each fixed destination separately."""
     if source_stat is None:
         source_stat = source_metadata(source)
     check_source(source, source_stat)
+    if any(not isinstance(name, str) or name in ("", ".", "..")
+           or "/" in name or "\\" in name or pathlib.Path(name).name != name
+           for name in encoded):
+        raise OSError("figure destinations must be ordinary leaf names")
     out.mkdir(parents=True, exist_ok=True)
+    try:
+        resolved = out.resolve(strict=True)
+    except (OSError, RuntimeError) as exc:
+        raise OSError(f"cannot resolve figure output directory: {out}") from exc
+    output_identity = directory_identity(resolved)
+
+    def check_output_directory():
+        try:
+            unchanged = (out.resolve(strict=True) == resolved
+                         and directory_identity(resolved) == output_identity)
+        except (OSError, RuntimeError) as exc:
+            raise OSError(f"figure output directory changed: {out}") from exc
+        if not unchanged:
+            raise OSError(f"figure output directory changed: {out}")
+
     targets = {name: out / name for name in encoded}
     before = {name: destination_metadata(path, source_stat)
               for name, path in targets.items()}
-    # A private directory on the destination filesystem permits normal
-    # creation permissions without exposing incomplete staged SVG files.
-    with tempfile.TemporaryDirectory(prefix=".figures-", dir=out) as directory:
-        stage = pathlib.Path(directory)
+    check_output_directory()
+    # Resolve the original directory for temporary creation and cleanup
+    # rather than follow a caller's alias again after rendering.
+    stage = FigureStage(resolved)
+    try:
         for name, data in encoded.items():
-            path = stage / name
-            if path.write_bytes(data) != len(data):
-                raise OSError(f"short write while staging {name}")
-            if before[name] is not None:
-                # Preserve ordinary permission bits, not ownership or special bits.
-                path.chmod(stat.S_IMODE(before[name].st_mode) & 0o777)
-        # Recheck the whole inventory before replacing any target. Individual
-        # renames are atomic, but the set is not a filesystem transaction.
+            stage.write(name, data, before[name])
+        # Recheck the whole inventory before replacing any target.
+        check_output_directory()
         for name, path in targets.items():
+            stage.check_entry(name)
             if not unchanged_destination(before[name], destination_metadata(path, source_stat)):
                 raise OSError(f"figure destination changed while staging: {path}")
         check_source(source, source_stat)
         published = []
         for name, path in targets.items():
             try:
-                os.replace(stage / name, path)
+                # A later target can change after the initial inventory
+                # check. Each rename remains independent, not a transaction.
+                check_output_directory()
+                stage.check_entry(name)
+                check_source(source, source_stat)
+                if not unchanged_destination(before[name], destination_metadata(path, source_stat)):
+                    raise OSError(f"figure destination changed before replacement: {path}")
+                os.replace(stage.path / name, path)
             except OSError as exc:
                 completed = ", ".join(published) or "none"
                 raise OSError(f"cannot replace {path} (already published: {completed}): {exc}") from exc
             published.append(name)
+    finally:
+        stage.cleanup()
 
 
 def main() -> None:
