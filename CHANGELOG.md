@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Count sparse outcome inventories once
+- Accumulate domain totals, global status totals and only observed
+  domain/status pairs in one pass over recorded conjectures. Render
+  nonempty segments in the existing global style order; retain row
+  ordering, zero-count standard legend entries and geometry.
+- Two offline reporting regressions (34 total) check 768 distinct
+  domains/statuses, repeated and missing domains, ties, global counts,
+  byte-stable shuffled inventory and one lookup per recorded conjecture.
+  A local comparison against the preceding renderer yielded identical
+  bytes for 128 seeded snapshots and a disjoint 2,000-domain/status case.
+  No historical figure, research engine, proof or workflow definition changed.
+
 ### Check staged figure identities before each replacement
 - Anchor temporary creation to the initially resolved output directory.
   Use exclusive staging files, record their opened identities before

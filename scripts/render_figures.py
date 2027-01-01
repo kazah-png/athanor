@@ -411,12 +411,21 @@ def figure_outcomes(graph: dict) -> str:
     if not conj:
         return empty_figure("Conjecture outcomes by domain", "No recorded conjectures",
                             "The graph contains no conjecture nodes to count.")
-    domains = sorted({domain(n) for n in conj},
-                     key=lambda d: (-sum(1 for n in conj if domain(n) == d), d))
-    counts = {d: collections.Counter(n["status"] for n in conj if domain(n) == d)
-              for d in domains}
-    styles = status_styles(collections.Counter(n["status"] for n in conj))
-    maxn = max(sum(c.values()) for c in counts.values())
+    # Accumulate the sparse domain/status inventory in one pass. Sort
+    # only the observed domain labels and each row's observed statuses;
+    # empty status/domain pairs are never materialized or scanned.
+    counts = collections.defaultdict(collections.Counter)
+    totals = collections.Counter()
+    by_status = collections.Counter()
+    for node in conj:
+        d, status = domain(node), node["status"]
+        counts[d][status] += 1
+        totals[d] += 1
+        by_status[status] += 1
+    domains = sorted(counts, key=lambda d: (-totals[d], d))
+    styles = status_styles(by_status)
+    style_index = {status: i for i, (status, _, _) in enumerate(styles)}
+    maxn = max(totals.values())
     w = 1200
     left, right, top, row = 230, 120, 120, 54
     unit = (w - left - right) / maxn
@@ -430,10 +439,9 @@ def figure_outcomes(graph: dict) -> str:
         shown = compact_text(full, 17, left - 16 - 40)
         body.append(t(left - 16, y + 25, shown, 17, TEXT, 400, "end", full_text=full))
         x = left
-        for status, label, color in styles:
-            n = counts[d].get(status, 0)
-            if n == 0:
-                continue
+        for status in sorted(counts[d], key=style_index.__getitem__):
+            _, label, color = styles[style_index[status]]
+            n = counts[d][status]
             bw = n * unit
             visible_width = bw - min(2, bw / 4)
             segment = f"{d} · {label}: {n}"
@@ -445,7 +453,7 @@ def figure_outcomes(graph: dict) -> str:
             if text_width(str(n), 15) + 8 <= visible_width:
                 body.append(t(x + visible_width / 2, y + 25, n, 15, BG, 700, "middle"))
             x += bw
-        total = sum(counts[d].values())
+        total = totals[d]
         body.append(t(x + 10, y + 25, f"{total}", 15, MUTED))
     # Gridline for scale.
     base = top + row * len(domains)
@@ -453,7 +461,7 @@ def figure_outcomes(graph: dict) -> str:
     lx = left
     ly = base + 46
     for status, label, color in styles:
-        n = sum(c.get(status, 0) for c in counts.values())
+        n = by_status.get(status, 0)
         full = f"{label}: {n}"
         item = compact_text(full, 15, w - 40 - left - 64)
         item_width = text_width(item, 15) + 64

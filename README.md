@@ -87,7 +87,9 @@ truth.
 ![Research pipeline with real counts](assets/figures/pipeline.svg)
 
 **Outcomes.** Each generated conjecture has exactly one epistemic status;
-statuses are never merged into a score.
+statuses are never merged into a score. The renderer aggregates the recorded
+domain/status inventory in a single pass and only visits nonempty row
+segments, retaining the same sort order, scale, legend and accessible counts.
 
 ![Conjecture outcomes by domain](assets/figures/outcomes.svg)
 

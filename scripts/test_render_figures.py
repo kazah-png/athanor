@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import pathlib
+import random
 import stat
 import subprocess
 import sys
@@ -13,7 +14,7 @@ from unittest import mock
 import xml.etree.ElementTree as ET
 
 from render_figures import (
-    figure_counterexample, figure_dag, figure_outcomes, figure_pipeline,
+    domain, figure_counterexample, figure_dag, figure_outcomes, figure_pipeline,
     load_snapshot, publish_figures, read_snapshot, svg_doc, text_width,
 )
 
@@ -108,6 +109,73 @@ class FigureTests(unittest.TestCase):
         self.assertIn("1200", labels(ET.tostring(svg)))
         self.assertIn("1201", labels(ET.tostring(svg)))
         self.assertIn("refuted (kernel certificate): 1", labels(ET.tostring(svg)))
+
+    def test_sparse_outcome_inventory_counts_once_and_preserves_every_segment(self):
+        # A distinct domain and future status on almost every node used to
+        # require repeated scans over every unrelated domain/status pair.
+        nodes = [conjecture(f"n{i}", f"future-{i:04}", f"domain-{i:04}")
+                 for i in range(768)]
+        nodes.extend(conjecture(f"extra{i}", "proposed", f"domain-{i:04}")
+                     for i in range(0, 768, 3))
+        nodes.extend([
+            conjecture("missing-domain", "open"),
+            conjecture("empty-domain", "open", ""),
+            {"id": "library", "kind": "theorem", "status": "formally_verified",
+             "domain": "unrelated"},
+        ])
+        graph = {"nodes": nodes, "edges": []}
+        with mock.patch("render_figures.domain", wraps=domain) as lookup:
+            rendered = figure_outcomes(graph)
+            self.assertEqual(lookup.call_count, len(nodes)-1)
+        svg = ET.fromstring(rendered)
+        segments = [r.get("aria-label") for r in svg.iter(NS+"rect")
+                    if r.get("aria-label")]
+        expected = []
+        for i in range(0,768,3):
+            expected.extend((f"domain-{i:04} · proposed: 1",
+                             f"domain-{i:04} · unrecognized: future-{i:04}: 1"))
+        expected.append("unknown · open: 2")
+        expected.extend(f"domain-{i:04} · unrecognized: future-{i:04}: 1"
+                        for i in range(768) if i % 3)
+        self.assertEqual(segments, expected)
+        legend = {n.get("aria-label") or n.text for n in svg.iter(NS+"text")}
+        self.assertIn("proposed: 256", legend)
+        self.assertIn("open: 2", legend)
+        self.assertIn("kernel-verified: 0", legend)
+        self.assertIn("refuted (kernel certificate): 0", legend)
+        self.assertIn("inconclusive: 0", legend)
+        for i in range(768):
+            self.assertIn(f"unrecognized: future-{i:04}: 1", legend)
+        self.assertFalse(any("unrelated" in seg for seg in segments))
+        shuffled = nodes[:]
+        random.Random(45103).shuffle(shuffled)
+        self.assertEqual(figure_outcomes({"nodes": shuffled, "edges": []}), rendered)
+
+    def test_outcome_totals_and_status_order_with_tied_domains(self):
+        nodes = [
+            conjecture("1", "future-z", "b"),
+            conjecture("2", "refuted", "b"),
+            conjecture("3", "proposed", "a"),
+            conjecture("4", "formally_verified", "a"),
+            conjecture("5", "future-a", "largest"),
+            conjecture("6", "future-z", "largest"),
+            conjecture("7", "future-a", "largest"),
+            conjecture("8", "open", "largest"),
+        ]
+        svg = ET.fromstring(figure_outcomes({"nodes": nodes, "edges": []}))
+        rects = [r for r in svg.iter(NS+"rect") if r.get("aria-label")]
+        self.assertEqual([r.get("aria-label") for r in rects], [
+            "largest · open: 1", "largest · unrecognized: future-a: 2",
+            "largest · unrecognized: future-z: 1",
+            "a · kernel-verified: 1", "a · proposed: 1",
+            "b · refuted (kernel certificate): 1", "b · unrecognized: future-z: 1",
+        ])
+        self.assertEqual([float(r.get("x")) for r in rects],
+                         [230.,442.5,867.5,230.,442.5,230.,442.5])
+        self.assertEqual([int(r.get("y")) for r in rects],
+                         [124,124,124,178,178,232,232])
+        self.assertIn("unrecognized: future-z: 2", labels(ET.tostring(svg)))
+        self.assertIn("unrecognized: future-a: 2", labels(ET.tostring(svg)))
 
     def test_long_dag_labels_stay_inside_compact_boxes(self):
         root = conjecture("conj:graph-root", "formally_verified", "graph_theory")
