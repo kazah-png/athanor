@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Check existing figure sets without publication
+- Add `--check` to validate the captured snapshot, render in memory and compare
+  the four existing SVG byte streams. Require regular final entries and exact
+  sizes before reading; recheck every file, input and resolved directory before
+  reporting success. Read-only figures are accepted; missing or changed files
+  fail without creating directories, staging or replacing any file.
+- Three offline regressions (37 total) cover exact read-only files, missing,
+  different and linked files, and a mutation during a later read. Historical
+  figures and research components are unchanged.
+
 ### Count sparse outcome inventories once
 - Accumulate domain totals, global status totals and only observed
   domain/status pairs in one pass over recorded conjectures. Render

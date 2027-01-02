@@ -281,9 +281,11 @@ def check_source(path: pathlib.Path, original: os.stat_result) -> None:
         raise OSError(f"input snapshot changed: {path}")
 
 
-def read_snapshot(path: pathlib.Path) -> tuple[bytes, os.stat_result]:
+def read_snapshot(path: pathlib.Path, *, expected_size: int | None = None) -> tuple[bytes, os.stat_result]:
     """Read exactly one observed regular file, without following a final symlink."""
     original = source_metadata(path)
+    if expected_size is not None and original.st_size != expected_size:
+        raise OSError(f"unexpected file size: {path}")
     flags = (os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0)
              | getattr(os, "O_BINARY", 0) | getattr(os, "O_CLOEXEC", 0))
     fd = os.open(path, flags)
@@ -983,10 +985,42 @@ def publish_figures(out: pathlib.Path, encoded: dict[str, bytes],
         stage.cleanup()
 
 
+def check_figures(out: pathlib.Path, encoded: dict[str, bytes],
+                  source: pathlib.Path, *, source_stat: os.stat_result) -> None:
+    """Compare four rendered byte streams with observed files, without writes."""
+    check_source(source, source_stat)
+    try:
+        resolved = out.resolve(strict=True)
+        identity = directory_identity(resolved)
+    except (OSError, RuntimeError) as exc:
+        raise OSError(f"cannot resolve figure output directory: {out}") from exc
+    observed = {}
+    for name, expected in encoded.items():
+        path = resolved / name
+        actual, info = read_snapshot(path, expected_size=len(expected))
+        if actual != expected:
+            raise OSError(f"figure bytes differ: {name}")
+        observed[path] = info
+    # Report success only after every file and the captured input have
+    # survived a final metadata check. This is not a filesystem lease.
+    for path, info in observed.items():
+        check_source(path, info)
+    check_source(source, source_stat)
+    try:
+        unchanged = (out.resolve(strict=True) == resolved
+                     and directory_identity(resolved) == identity)
+    except (OSError, RuntimeError) as exc:
+        raise OSError(f"figure output directory changed: {out}") from exc
+    if not unchanged:
+        raise OSError(f"figure output directory changed: {out}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--graph", default="artifacts/knowledge/graph.json")
     ap.add_argument("--out", default="assets/figures")
+    ap.add_argument("--check", action="store_true",
+                    help="compare rendered SVG bytes with existing files without writing")
     args = ap.parse_args()
     try:
         source = pathlib.Path(args.graph)
@@ -1006,6 +1040,13 @@ def main() -> None:
             RecursionError, ET.ParseError) as exc:
         ap.error(f"invalid snapshot: {exc}")
     out = pathlib.Path(args.out)
+    if args.check:
+        try:
+            check_figures(out, encoded, source, source_stat=source_stat)
+        except OSError as exc:
+            ap.error(f"cannot check figures: {exc}")
+        print(f"checked {len(encoded)} figures (exact bytes)")
+        return
     try:
         publish_figures(out, encoded, source, source_stat=source_stat)
     except OSError as exc:

@@ -15,7 +15,7 @@ import xml.etree.ElementTree as ET
 
 from render_figures import (
     domain, figure_counterexample, figure_dag, figure_outcomes, figure_pipeline,
-    load_snapshot, publish_figures, read_snapshot, svg_doc, text_width,
+    check_figures, load_snapshot, publish_figures, read_snapshot, svg_doc, text_width,
 )
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -600,6 +600,82 @@ class FigureTests(unittest.TestCase):
             self.assertIn("unknown", labels((out/"outcomes.svg").read_bytes()))
             for svg in out.glob("*.svg"):
                 ET.parse(svg)
+
+    def test_check_cli_exact_bytes_and_no_changes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            data, out = root/"graph.json", root/"figures"
+            data.write_text(json.dumps({"nodes": [conjecture("a", "open", "sample")],
+                                        "edges": []}), encoding="utf-8")
+            args = [sys.executable, str(HERE/"render_figures.py"),
+                    "--graph", str(data), "--out", str(out)]
+            subprocess.run(args, check=True, capture_output=True)
+            files = sorted(out.glob("*.svg"))
+            for path in files:
+                path.chmod(0o444)
+            before = {p.name: (p.read_bytes(), p.stat().st_ino,
+                               p.stat().st_mtime_ns, p.stat().st_mode) for p in files}
+            result = subprocess.run(args+["--check"], check=True, capture_output=True)
+            self.assertEqual(result.stdout.strip(), b"checked 4 figures (exact bytes)")
+            self.assertEqual(result.stderr, b"")
+            self.assertEqual({p.name: (p.read_bytes(), p.stat().st_ino,
+                                     p.stat().st_mtime_ns, p.stat().st_mode) for p in files}, before)
+            self.assertEqual(set(out.iterdir()), set(files))
+
+    def test_check_cli_rejects_missing_or_different_without_publishing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            data, out = root/"graph.json", root/"figures"
+            data.write_text('{"nodes":[],"edges":[]}', encoding="utf-8")
+            args = [sys.executable, str(HERE/"render_figures.py"),
+                    "--graph", str(data), "--out", str(out)]
+            result = subprocess.run(args+["--check"], capture_output=True)
+            self.assertEqual(result.returncode, 2)
+            self.assertEqual(result.stdout, b"")
+            self.assertFalse(out.exists())
+            subprocess.run(args, check=True, capture_output=True)
+            late = out/"counterexample.svg"
+            original = late.read_bytes()
+            for corrupted in (original[:-1], original[:-1]+b"!", b"x"*1000000, None):
+                if corrupted is None:
+                    late.unlink()
+                else:
+                    late.write_bytes(corrupted)
+                before = {p.name: p.read_bytes() for p in out.iterdir()}
+                result = subprocess.run(args+["--check"], capture_output=True)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stdout, b"")
+                self.assertIn(b"cannot check figures", result.stderr)
+                self.assertEqual({p.name: p.read_bytes() for p in out.iterdir()}, before)
+            if os.name == "posix":
+                target = root/"external.svg"
+                target.write_bytes(original)
+                late.symlink_to(target)
+                result = subprocess.run(args+["--check"], capture_output=True)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stdout, b"")
+                self.assertTrue(late.is_symlink())
+                self.assertEqual(target.read_bytes(), original)
+
+    def test_check_rejects_earlier_file_changed_during_later_read(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            source, out = root/"graph.json", root/"figures"
+            source.write_bytes(b'{"nodes":[],"edges":[]}')
+            out.mkdir()
+            encoded = {"first.svg": b"first", "last.svg": b"last"}
+            for name, data in encoded.items():
+                (out/name).write_bytes(data)
+            def change_earlier(path, **kwargs):
+                result = read_snapshot(path, **kwargs)
+                if path.name == "last.svg":
+                    (out/"first.svg").write_bytes(b"other")
+                return result
+            with mock.patch("render_figures.read_snapshot", side_effect=change_earlier):
+                with self.assertRaisesRegex(OSError, "changed"):
+                    check_figures(out, encoded, source, source_stat=source.stat())
+            self.assertEqual((out/"first.svg").read_bytes(), b"other")
+            self.assertEqual((out/"last.svg").read_bytes(), b"last")
 
     def test_cli_preflights_every_destination_and_refuses_input_alias(self):
         names = ("pipeline.svg", "outcomes.svg", "graph-theory-dag.svg", "counterexample.svg")

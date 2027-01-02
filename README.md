@@ -27,7 +27,12 @@ Every figure below is computed from the knowledge graph persisted by a real
 `athanor demo` run (`artifacts/knowledge/graph.json`) by
 [`scripts/render_figures.py`](scripts/render_figures.py); no number or label
 is typed in by hand. Regenerate them after your own run with
-`python scripts/render_figures.py`.
+`python scripts/render_figures.py`. To compare an existing figure set with the
+same captured JSON without creating or replacing files, use
+`python scripts/render_figures.py --graph path/to/graph.json --out path/to/figures --check`.
+Success requires all four exact SVG byte streams (including read-only files);
+missing, mismatched or nonregular files fail. The final metadata observations
+are best-effort, not a filesystem lease or proof audit.
 
 The committed figures are historical outputs of the complete demo described
 below. When rendering a partial snapshot, the renderer counts every recorded
